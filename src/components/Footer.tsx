@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Instagram, Mail, Phone } from 'lucide-react';
 import type { SiteConfig } from '../types';
 
 interface FooterProps {
@@ -106,6 +106,62 @@ export function Footer({ config, onNavigate, onSecretVaultTrigger }: FooterProps
                 </ul>
               </div>
             </div>
+          </div>
+
+          {/* Compact Contact Bar: Gmail · Instagram · Phone/Contact */}
+          <div className="mt-8 grid grid-cols-1 gap-3 rounded-2xl border border-[#EFE6D8]/15 bg-[#161211] p-3 shadow-editorial sm:grid-cols-3 sm:gap-2 sm:p-2">
+            <a
+              href={`mailto:${config.contact.email}`}
+              className="group flex items-center gap-3 rounded-xl px-4 py-3 transition hover:bg-[#C22F4A]/15"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#C22F4A] text-[#F7F2EA] shadow-rose-glow transition-transform group-hover:scale-105">
+                <Mail className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#DE4A64]">
+                  Agency Gmail
+                </p>
+                <p className="truncate text-sm font-semibold text-[#F7F2EA]">
+                  {config.contact.email}
+                </p>
+              </div>
+            </a>
+
+            <a
+              href={`https://instagram.com/${config.contact.instagram.replace(/^@/, '')}`}
+              target="_blank"
+              rel="noreferrer"
+              className="group flex items-center gap-3 rounded-xl px-4 py-3 transition hover:bg-[#C22F4A]/15 sm:border-x sm:border-[#EFE6D8]/10"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EFE6D8] text-[#0D0B0A] transition-colors group-hover:bg-[#C22F4A] group-hover:text-[#F7F2EA]">
+                <Instagram className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#DE4A64]">
+                  Instagram
+                </p>
+                <p className="truncate text-sm font-semibold text-[#F7F2EA]">
+                  {config.contact.instagram}
+                </p>
+              </div>
+            </a>
+
+            <a
+              href={`tel:${config.contact.phone.replace(/\s+/g, '')}`}
+              className="group flex items-center gap-3 rounded-xl px-4 py-3 transition hover:bg-[#C22F4A]/15"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A] text-[#EFE6D8] transition-colors group-hover:border-[#C22F4A] group-hover:bg-[#C22F4A] group-hover:text-[#F7F2EA]">
+                <Phone className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#DE4A64]">
+                  Contact · {config.contact.location}
+                </p>
+                <p className="truncate text-sm font-semibold text-[#F7F2EA]">
+                  {config.contact.phone}
+                </p>
+              </div>
+            </a>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-6 font-mono text-[10px] uppercase tracking-[0.16em] text-[#EFE6D8]/45">
