@@ -8,6 +8,7 @@ import {
   Film,
   MapPin,
   Play,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -17,6 +18,7 @@ import {
   type WorkItem,
 } from '../types';
 import { getEmbedVideoUrl, isDirectVideoFile } from '../lib/imageUtils';
+import { CrystalRevealImage } from './CrystalRevealImage';
 
 interface WorksSectionProps {
   config: SiteConfig;
@@ -210,13 +212,14 @@ export function WorksSection({
                   className="grid h-full grid-cols-1 overflow-hidden rounded-[2rem] border-2 border-[#0D0B0A] bg-[#0D0B0A] text-[#F7F2EA] shadow-editorial-lg sm:grid-cols-12"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden sm:col-span-5 sm:aspect-auto">
-                    <img
+                    <CrystalRevealImage
                       src={activeService.sampleImage}
                       alt={activeService.title}
-                      className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
+                      lensRadius={145}
+                      restFilterClass="saturate-[0.4] brightness-[0.86]"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B0A] via-transparent to-transparent sm:bg-gradient-to-r sm:from-transparent sm:to-[#0D0B0A]/65" />
-                    <div className="absolute bottom-4 left-4 rounded-xl border border-[#F7F2EA]/20 bg-[#0D0B0A]/75 px-3 py-2 backdrop-blur-md">
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0B0A]/80 via-transparent to-transparent sm:bg-gradient-to-r sm:from-transparent sm:to-[#0D0B0A]/50" />
+                    <div className="pointer-events-none absolute bottom-4 left-4 rounded-xl border border-[#F7F2EA]/20 bg-[#0D0B0A]/75 px-3 py-2 backdrop-blur-md">
                       <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#DE4A64]">
                         {activeService.metricLabel}
                       </p>
@@ -350,16 +353,17 @@ export function WorksSection({
                             : 'aspect-[4/3]'
                       }`}
                     >
-                      <img
+                      <CrystalRevealImage
                         src={work.imageUrl}
                         alt={work.title}
                         loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                        lensRadius={160}
+                        restFilterClass="saturate-[0.38] contrast-[0.97] brightness-[0.84]"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B0A]/90 via-[#0D0B0A]/10 to-transparent opacity-85 transition-opacity duration-300 group-hover:opacity-100" />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0B0A]/82 via-transparent to-transparent transition-opacity duration-300 group-hover:from-[#0D0B0A]/70" />
 
                       {/* Category pill */}
-                      <div className="absolute left-4 top-4 flex items-center gap-2">
+                      <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2">
                         <span className="rounded-full border border-[#F7F2EA]/20 bg-[#0D0B0A]/70 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#EFE6D8] backdrop-blur-md">
                           {work.category}
                         </span>
@@ -371,7 +375,7 @@ export function WorksSection({
                       </div>
 
                       {work.mediaType === 'video' && (
-                        <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                           <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#F7F2EA]/60 bg-[#C22F4A]/90 text-[#F7F2EA] shadow-rose-glow transition-transform duration-300 group-hover:scale-110">
                             <Play className="ml-1 h-6 w-6 fill-current" />
                           </span>
@@ -379,7 +383,7 @@ export function WorksSection({
                       )}
 
                       {/* Hover caption overlay */}
-                      <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-6">
+                      <div className="pointer-events-none absolute bottom-0 left-0 right-0 p-5 sm:p-6">
                         <div className="flex items-end justify-between gap-4">
                           <div>
                             <h4 className="font-display text-xl font-bold leading-tight tracking-tight text-[#F7F2EA] sm:text-2xl">
@@ -428,7 +432,7 @@ export function WorksSection({
         </div>
       </div>
 
-      {/* ─── FULL-SCREEN CINEMA LIGHTBOX ─── */}
+      {/* ─── FULL-SCREEN CINEMA LIGHTBOX (z-[95]: strictly above grain overlay, 100% pure crisp original) ─── */}
       <AnimatePresence>
         {lightboxWork && (
           <motion.div
@@ -436,7 +440,7 @@ export function WorksSection({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setLightboxWork(null)}
-            className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0D0B0A]/94 p-4 backdrop-blur-xl sm:p-8"
+            className="fixed inset-0 z-[95] flex items-center justify-center bg-[#090807]/96 p-4 sm:p-8"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.94, y: 20 }}
@@ -444,18 +448,23 @@ export function WorksSection({
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.3 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-[#EFE6D8]/20 bg-[#161211] text-[#F7F2EA] shadow-editorial-lg"
+              className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-[#EFE6D8]/20 bg-[#120F0E] text-[#F7F2EA] shadow-editorial-lg"
             >
+              <div className="pointer-events-none absolute left-4 top-4 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#EFE6D8]/20 bg-[#090807]/85 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#EFE6D8]">
+                <Sparkles className="h-3 w-3 text-[#DE4A64]" />
+                {lightboxWork.mediaType === 'video' ? 'Original Stream' : 'Hover for Full HD Detail'}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setLightboxWork(null)}
                 aria-label="Close lightbox"
-                className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A]/80 text-[#F7F2EA] transition hover:bg-[#C22F4A]"
+                className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A]/85 text-[#F7F2EA] transition hover:bg-[#C22F4A]"
               >
                 <X className="h-5 w-5" />
               </button>
 
-              <div className="relative flex min-h-[280px] flex-1 items-center justify-center bg-[#0D0B0A] sm:min-h-[440px]">
+              <div className="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden bg-[#090807] sm:min-h-[440px]">
                 {lightboxWork.mediaType === 'video' && lightboxWork.videoUrl ? (
                   isDirectVideoFile(lightboxWork.videoUrl) ? (
                     <video
@@ -489,11 +498,17 @@ export function WorksSection({
                     </div>
                   )
                 ) : (
-                  <img
-                    src={lightboxWork.imageUrl}
-                    alt={lightboxWork.title}
-                    className="max-h-[66vh] w-full object-contain"
-                  />
+                  <div className="h-[66vh] w-full">
+                    <CrystalRevealImage
+                      src={lightboxWork.imageUrl}
+                      alt={lightboxWork.title}
+                      loading="eager"
+                      lensRadius={215}
+                      objectFit="contain"
+                      zoomOnHover={false}
+                      restFilterClass="saturate-[0.42] brightness-[0.78] contrast-[0.98]"
+                    />
+                  </div>
                 )}
 
                 {visibleWorks.length > 1 && (

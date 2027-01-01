@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { ArrowDownRight, ArrowUpRight, Play, Sparkles } from 'lucide-react';
+import { CrystalRevealImage } from './CrystalRevealImage';
 import type { SiteConfig } from '../types';
 
 interface HeroSectionProps {
@@ -146,24 +147,26 @@ export function HeroSection({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ duration: 0.9, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
               onClick={onOpenShowreel}
-              data-cursor="PLAY"
+              data-cursor="REEL"
               className="group relative aspect-[3/4] overflow-hidden rounded-[2rem] border-2 border-[#0D0B0A] bg-[#0D0B0A] shadow-editorial-lg"
             >
-              <img
+              <CrystalRevealImage
                 src={config.heroImage}
                 alt={`${config.brandName} featured visual`}
-                className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                loading="eager"
+                lensRadius={170}
+                restFilterClass="saturate-[0.28] contrast-[0.98] brightness-[0.86]"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B0A]/85 via-transparent to-[#0D0B0A]/15" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0B0A]/80 via-transparent to-transparent" />
 
               {/* Corner badge */}
-              <div className="absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full border border-[#F7F2EA]/25 bg-[#0D0B0A]/65 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#F7F2EA] backdrop-blur-md">
+              <div className="pointer-events-none absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full border border-[#F7F2EA]/25 bg-[#0D0B0A]/70 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#F7F2EA] backdrop-blur-md">
                 <Sparkles className="h-3 w-3 text-[#DE4A64]" />
-                Featured Frame · 01
+                Hover to Reveal · 01
               </div>
 
               {/* Bottom caption + play reel pill */}
-              <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-3">
+              <div className="pointer-events-none absolute bottom-5 left-5 right-5 flex items-end justify-between gap-3">
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#EFE6D8]/75">
                     Signature Grade
