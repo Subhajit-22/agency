@@ -1,0 +1,476 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: siteConfig
+// Document ID: docId (e.g., 'main')
+// Purpose: Public agency configuration (avoid secrets/PII; note allowedAdminEmails is public if stored here).
+// Fields (optional unless noted, validated when present):
+//   - agencyName: string (<= 120 chars) - Public studio/agency name
+//   - tagline: string (<= 240 chars) - Hero tagline
+//   - description: string (<= 2000 chars) - Public agency description
+//   - autoPublishReviews: bool - Controls whether public reviews can be created with approved == true
+//   - contactEmail: string (valid email or empty, <= 120 chars) - Public business inquiry email
+//   - contact: map (max 20 keys) - Public contact details object
+//   - allowedAdminEmails: list (max 5 items) - Display/UI list only (NOT used by isAdmin() authority check)
+//   - services: list (max 12 items) - Agency services array (e.g., 6 service objects)
+//   - stats: list (max 12 items) - Headline metrics/stats array
+//   - heroTitle: string (<= 200 chars) - Hero headline
+//   - heroSubtitle: string (<= 500 chars) - Hero subheadline
+//   - heroImage: string (optional, '', http(s), /media/..., or base64 image <= 900KB)
+//   - sampleImage: string (optional, '', http(s), /media/..., or base64 image <= 900KB)
+//   - updatedAt: timestamp - Last updated timestamp
+//   (Max 50 keys total per config document)
+//
+// Collection: works
+// Document ID: workId
+// Purpose: Agency portfolio items. Hidden drafts (visible == false) are admin-only.
+// Fields:
+//   - visible: bool (required) - Controls public visibility
+//   - title: string (optional, 1..160 chars) - Project title
+//   - category: string (optional, 0..80 chars) - Project category
+//   - description: string (optional, 0..5000 chars) - Project description
+//   - client: string (optional, 0..120 chars) - Client display name
+//   - imageUrl: string (optional, '', http(s), /media/..., or base64 image <= 900KB) - Cover image
+//   - heroImage: string (optional, '', http(s), /media/..., or base64 image <= 900KB) - Hero image
+//   - sampleImage: string (optional, '', http(s), /media/..., or base64 image <= 900KB) - Sample image
+//   - liveUrl: string (optional, valid http(s) URL or empty, <= 1000 chars) - Live project URL
+//   - tags: list (optional, max 20 items) - Project tags
+//   - order: number (optional, -10000..100000) - Sort order
+//   - featured: bool (optional) - Featured flag
+//   - createdAt: timestamp (optional, immutable on update) - Creation timestamp
+//   - updatedAt: timestamp (optional) - Last update timestamp
+//   (Max 40 keys total per work document)
+//
+// Collection: pricing
+// Document ID: tierId
+// Purpose: Public agency pricing tiers and service packages.
+// Fields (optional, validated when present):
+//   - name: string (1..120 chars) - Tier name
+//   - price: number (0..10000000) OR string (<= 40 chars) - Numeric or formatted price (e.g., 'Custom')
+//   - billingCycle: string (<= 40 chars) - e.g., 'monthly', 'project'
+//   - description: string (<= 1000 chars) - Tier summary
+//   - features: list (max 40 items) - Included deliverables
+//   - popular: bool - Highlighted/recommended flag
+//   - visible: bool - Visibility toggle
+//   - order: number (-10000..100000) - Sort order
+//   - ctaLabel: string (<= 60 chars) - Button label
+//   - createdAt: timestamp (immutable on update) - Creation timestamp
+//   - updatedAt: timestamp - Last update timestamp
+//   (Max 30 keys total per pricing tier document)
+//
+// Collection: reviews
+// Document ID: reviewId
+// Purpose: Public client reviews. Unapproved reviews (approved == false) are admin-only.
+// Fields (strict schema on public create):
+//   - authorName: string (required, 2..80 chars, trimmed >= 2) - Reviewer display name
+//   - role: string (required, 0..80 chars) - Reviewer title/company
+//   - service: string (required, 2..60 chars, trimmed >= 2) - Service reviewed
+//   - rating: int (required, 1..5) - Star rating
+//   - comment: string (required, 10..1200 chars, trimmed >= 10) - Review text
+//   - approved: bool (required; false on public create unless siteConfig/main.autoPublishReviews == true)
+//   - verified: bool (required; must be false on public create)
+//   - featured: bool (required; must be false on public create)
+//   - createdAt: timestamp (required; must equal request.time on public create, immutable on update)
+//
+// Collection: inquiries
+// Document ID: inquiryId
+// Purpose: Private client leads (contains PII). Readable, updatable, and deletable by admins only.
+// Fields (strict schema on public create):
+//   - name: string (required, 2..100 chars, trimmed >= 2) - Lead name
+//   - email: string (required, valid email, 5..120 chars) - Lead email (PII)
+//   - phone: string (required, 0..30 chars) - Optional phone string (may be empty, PII)
+//   - service: string (required, 2..80 chars, trimmed >= 2) - Requested service
+//   - budget: string (required, 0..60 chars) - Optional budget string (may be empty)
+//   - message: string (required, 5..2000 chars, trimmed >= 5) - Project inquiry message
+//   - status: string (required; must be 'new' on public create; 2..30 chars on admin update)
+//   - createdAt: timestamp (required; must equal request.time on public create, immutable on update)
+// Admin-only optional update fields:
+//   - notes: string (optional, <= 2000 chars) - Internal admin notes
+//   - updatedAt: timestamp (optional) - Last update timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Master Admin Access (5 whitelisted verified Gmail addresses).
+    // Replace admin2..admin5 with the remaining real Gmail addresses before deploying,
+    // or migrate to Firebase Auth custom claims (e.g., request.auth.token.admin == true)
+    // managed via the Firebase Admin SDK.
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email_verified == true
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in [
+          'subhajitmandal497@gmail.com', // Admin 1 (Owner)
+          'admin2@gmail.com',            // Admin 2 (Placeholder — replace)
+          'admin3@gmail.com',            // Admin 3 (Placeholder — replace)
+          'admin4@gmail.com',            // Admin 4 (Placeholder — replace)
+          'admin5@gmail.com'             // Admin 5 (Placeholder — replace)
+        ];
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() <= 1000
+        && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidMediaPath(path) {
+      return path is string
+        && path.size() > 7
+        && path.size() <= 300
+        && path.matches("^/media/[a-zA-Z0-9._/-]+$")
+        && !path.matches(".*\\.\\..*");
+    }
+
+    // Validates base64 image data URLs (webp, jpeg, jpg, png) up to 900KB without heavy RE2 regex scanning.
+    // Short-circuits on type/size before splitting once; blocks svg+xml, html, and other active content types.
+    function hasValidImageDataUrlHeader(parts) {
+      return parts.size() == 2
+        && parts[0] in [
+          'data:image/webp;base64',
+          'data:image/jpeg;base64',
+          'data:image/jpg;base64',
+          'data:image/png;base64'
+        ];
+    }
+
+    function isValidImageDataUrl(url) {
+      return url is string
+        && url.size() > 22
+        && url.size() <= 900000
+        && hasValidImageDataUrlHeader(url.split(','));
+    }
+
+    function isValidOptionalUrl(data, field) {
+      return !(field in data)
+        || (data[field] is string
+            && (data[field] == '' || isValidUrl(data[field])));
+    }
+
+    function isValidOptionalImageUrl(data, field) {
+      return !(field in data)
+        || (data[field] is string
+            && (data[field] == ''
+                || isValidUrl(data[field])
+                || isValidMediaPath(data[field])
+                || isValidImageDataUrl(data[field])));
+    }
+
+    function isValidOptionalMap(data, field, maxKeys) {
+      return !(field in data)
+        || (data[field] is map && data[field].keys().size() <= maxKeys);
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data)
+        || (data[field] is string
+            && data[field].size() >= minLen
+            && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data)
+        || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) || isValidList(data[field], maxSize);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isCreatedAtImmutable() {
+      return !('createdAt' in resource.data)
+        || (('createdAt' in request.resource.data)
+            && request.resource.data.createdAt == resource.data.createdAt);
+    }
+
+    // Safely checks siteConfig/main.autoPublishReviews without throwing if doc/field is absent.
+    function isAutoPublishEnabled() {
+      let configPath = /databases/$(database)/documents/siteConfig/main;
+      return exists(configPath)
+        && get(configPath).data.get('autoPublishReviews', false) == true;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidSiteConfig(data) {
+      return data is map
+        && data.keys().size() <= 50
+        && isValidOptionalString(data, 'agencyName', 0, 120)
+        && isValidOptionalString(data, 'tagline', 0, 240)
+        && isValidOptionalString(data, 'description', 0, 2000)
+        && isValidOptionalString(data, 'heroTitle', 0, 200)
+        && isValidOptionalString(data, 'heroSubtitle', 0, 500)
+        && isValidOptionalImageUrl(data, 'heroImage')
+        && isValidOptionalImageUrl(data, 'sampleImage')
+        && isValidOptionalBool(data, 'autoPublishReviews')
+        && isValidOptionalList(data, 'allowedAdminEmails', 5)
+        && isValidOptionalList(data, 'services', 12)
+        && isValidOptionalList(data, 'stats', 12)
+        && isValidOptionalMap(data, 'contact', 20)
+        && isValidOptionalTimestamp(data, 'updatedAt')
+        && (!('contactEmail' in data)
+            || (data.contactEmail is string
+                && data.contactEmail.size() <= 120
+                && (data.contactEmail == '' || isValidEmail(data.contactEmail))));
+    }
+
+    function isValidWork(data) {
+      return data is map
+        && data.keys().size() <= 40
+        && ('visible' in data) && data.visible is bool
+        && isValidOptionalString(data, 'title', 1, 160)
+        && isValidOptionalString(data, 'category', 0, 80)
+        && isValidOptionalString(data, 'description', 0, 5000)
+        && isValidOptionalString(data, 'client', 0, 120)
+        && isValidOptionalImageUrl(data, 'imageUrl')
+        && isValidOptionalImageUrl(data, 'heroImage')
+        && isValidOptionalImageUrl(data, 'sampleImage')
+        && isValidOptionalUrl(data, 'liveUrl')
+        && isValidOptionalList(data, 'tags', 20)
+        && isValidOptionalNumber(data, 'order', -10000, 100000)
+        && isValidOptionalBool(data, 'featured')
+        && isValidOptionalTimestamp(data, 'createdAt')
+        && isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidPricingTier(data) {
+      return data is map
+        && data.keys().size() <= 30
+        && isValidOptionalString(data, 'name', 1, 120)
+        && (!('price' in data)
+            || (data.price is number && data.price >= 0 && data.price <= 10000000)
+            || (data.price is string && data.price.size() <= 40))
+        && isValidOptionalString(data, 'billingCycle', 0, 40)
+        && isValidOptionalString(data, 'description', 0, 1000)
+        && isValidOptionalImageUrl(data, 'imageUrl')
+        && isValidOptionalImageUrl(data, 'sampleImage')
+        && isValidOptionalList(data, 'features', 40)
+        && isValidOptionalBool(data, 'popular')
+        && isValidOptionalBool(data, 'visible')
+        && isValidOptionalNumber(data, 'order', -10000, 100000)
+        && isValidOptionalString(data, 'ctaLabel', 0, 60)
+        && isValidOptionalTimestamp(data, 'createdAt')
+        && isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function reviewFields() {
+      return [
+        'authorName',
+        'role',
+        'service',
+        'rating',
+        'comment',
+        'approved',
+        'verified',
+        'featured',
+        'createdAt'
+      ];
+    }
+
+    function isValidReviewBase(data) {
+      return hasOnlyAllowedFields(data, reviewFields())
+        && hasRequiredFields(data, reviewFields())
+        && data.authorName is string
+        && data.authorName.trim().size() >= 2
+        && data.authorName.size() <= 80
+        && data.role is string
+        && data.role.size() <= 80
+        && data.service is string
+        && data.service.trim().size() >= 2
+        && data.service.size() <= 60
+        && data.rating is int
+        && data.rating >= 1
+        && data.rating <= 5
+        && data.comment is string
+        && data.comment.trim().size() >= 10
+        && data.comment.size() <= 1200
+        && data.approved is bool
+        && data.verified is bool
+        && data.featured is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicReviewCreate(data) {
+      return isValidReviewBase(data)
+        && data.verified == false
+        && data.featured == false
+        && data.createdAt == request.time
+        && (data.approved == false || isAutoPublishEnabled());
+    }
+
+    function isValidAdminReviewWrite(data) {
+      return isValidReviewBase(data);
+    }
+
+    function inquiryCreateFields() {
+      return [
+        'name',
+        'email',
+        'phone',
+        'service',
+        'budget',
+        'message',
+        'status',
+        'createdAt'
+      ];
+    }
+
+    function inquiryAdminUpdateFields() {
+      return [
+        'name',
+        'email',
+        'phone',
+        'service',
+        'budget',
+        'message',
+        'status',
+        'createdAt',
+        'notes',
+        'updatedAt'
+      ];
+    }
+
+    function isValidInquiryCore(data) {
+      return data.name is string
+        && data.name.trim().size() >= 2
+        && data.name.size() <= 100
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 120
+        && isValidEmail(data.email)
+        && data.phone is string
+        && data.phone.size() <= 30
+        && data.service is string
+        && data.service.trim().size() >= 2
+        && data.service.size() <= 80
+        && data.budget is string
+        && data.budget.size() <= 60
+        && data.message is string
+        && data.message.trim().size() >= 5
+        && data.message.size() <= 2000
+        && data.status is string
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicInquiryCreate(data) {
+      return hasOnlyAllowedFields(data, inquiryCreateFields())
+        && hasRequiredFields(data, inquiryCreateFields())
+        && isValidInquiryCore(data)
+        && data.status == 'new'
+        && data.createdAt == request.time;
+    }
+
+    function isValidAdminInquiryUpdate(data) {
+      return hasOnlyAllowedFields(data, inquiryAdminUpdateFields())
+        && hasRequiredFields(data, inquiryCreateFields())
+        && isValidInquiryCore(data)
+        && data.status.size() >= 2
+        && data.status.size() <= 30
+        && isValidOptionalString(data, 'notes', 0, 2000)
+        && isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public site configuration (must NOT contain secrets or PII)
+    match /siteConfig/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidSiteConfig(request.resource.data);
+      allow update: if isAdmin() && isValidSiteConfig(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Portfolio works — hidden drafts (visible != true) are admin-only.
+    // Client query requirement: public list queries MUST include where('visible', '==', true).
+    match /works/{workId} {
+      allow read: if resource.data.visible == true || isAdmin();
+      allow create: if isAdmin() && isValidWork(request.resource.data);
+      allow update: if isAdmin()
+        && isValidWork(request.resource.data)
+        && isCreatedAtImmutable();
+      allow delete: if isAdmin();
+    }
+
+    // Public pricing tiers
+    match /pricing/{tierId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidPricingTier(request.resource.data);
+      allow update: if isAdmin()
+        && isValidPricingTier(request.resource.data)
+        && isCreatedAtImmutable();
+      allow delete: if isAdmin();
+    }
+
+    // Client reviews — unapproved reviews are admin-only.
+    // Client query requirement: public list queries MUST include where('approved', '==', true).
+    match /reviews/{reviewId} {
+      allow read: if resource.data.approved == true || isAdmin();
+      allow create: if isValidPublicReviewCreate(request.resource.data)
+        || (isAdmin() && isValidAdminReviewWrite(request.resource.data));
+      allow update: if isAdmin()
+        && isValidAdminReviewWrite(request.resource.data)
+        && isCreatedAtImmutable();
+      allow delete: if isAdmin();
+    }
+
+    // Private client inquiries / leads (PII protected — admin read/update/delete only)
+    match /inquiries/{inquiryId} {
+      allow read: if isAdmin();
+      allow create: if isValidPublicInquiryCreate(request.resource.data);
+      allow update: if isAdmin()
+        && isValidAdminInquiryUpdate(request.resource.data)
+        && isCreatedAtImmutable();
+      allow delete: if isAdmin();
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

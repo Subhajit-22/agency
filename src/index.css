@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+@theme {
+  --color-beige-50: #f7f2ea;
+  --color-beige-100: #efe6d8;
+  --color-beige-200: #e3d5bf;
+  --color-beige-300: #d1be9f;
+  --color-rose-400: #de4a64;
+  --color-rose-500: #c22f4a;
+  --color-rose-600: #a01f37;
+  --color-rose-700: #7a1428;
+  --color-ink-950: #0d0b0a;
+  --color-ink-900: #161211;
+  --color-ink-800: #231d1b;
+  --color-ink-700: #382f2b;
+  --color-ink-500: #6b5e57;
+  --color-ink-400: #93847b;
+
+  --font-display: "Syne", sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #efe6d8;
+    color: #0d0b0a;
+    font-family: var(--font-sans);
+    scroll-behavior: auto;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-color: #efe6d8;
+    background-image:
+      radial-gradient(circle at 12% 18%, rgba(194, 47, 74, 0.06), transparent 42%),
+      radial-gradient(circle at 88% 72%, rgba(13, 11, 10, 0.05), transparent 40%),
+      radial-gradient(circle at 50% 45%, rgba(255, 250, 240, 0.45), transparent 60%);
+  }
+
+  ::selection {
+    background-color: #c22f4a;
+    color: #f7f2ea;
+  }
+}
+
+/* Tactile analog grain texture */
+.grain-overlay {
+  position: fixed;
+  inset: -100%;
+  width: 300%;
+  height: 300%;
+  pointer-events: none;
+  z-index: 90;
+  opacity: 0.048;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grainShift 8s steps(10) infinite;
+}
+
+@keyframes grainShift {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-2%, 2%); }
+  40% { transform: translate(2%, -1%); }
+  60% { transform: translate(-1%, -3%); }
+  80% { transform: translate(3%, 1%); }
+}
+
+/* Subtle architectural grid texture */
+.bg-editorial-grid {
+  background-image:
+    linear-gradient(to right, rgba(13, 11, 10, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(13, 11, 10, 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.bg-editorial-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(239, 230, 216, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(239, 230, 216, 0.055) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+/* Rich tactile studio shadows */
+.shadow-editorial {
+  box-shadow:
+    0 24px 54px -18px rgba(13, 11, 10, 0.28),
+    0 6px 18px -6px rgba(13, 11, 10, 0.14);
+}
+
+.shadow-editorial-lg {
+  box-shadow:
+    0 42px 84px -26px rgba(13, 11, 10, 0.42),
+    0 12px 28px -10px rgba(194, 47, 74, 0.16);
+}
+
+.shadow-rose-glow {
+  box-shadow:
+    0 22px 50px -12px rgba(194, 47, 74, 0.45),
+    0 4px 14px -4px rgba(13, 11, 10, 0.2);
+}
+
+.shadow-brutal {
+  box-shadow: 6px 6px 0px #0d0b0a;
+}
+
+.shadow-brutal-rose {
+  box-shadow: 6px 6px 0px #c22f4a;
+}
+
+/* Infinite kinetic marquee */
+@keyframes marqueeScroll {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 30s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+.animate-marquee-slow {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 46s linear infinite;
+}
+
+/* Hide scrollbars inside horizontal strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #e3d5bf;
+}
+::-webkit-scrollbar-thumb {
+  background: #231d1b;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c22f4a;
+}
+
+/* Only hide native cursor on desktop devices with fine pointer when active */
+@media (hover: hover) and (pointer: fine) {
+  .has-custom-cursor,
+  .has-custom-cursor a,
+  .has-custom-cursor button {
+    cursor: none !important;
+  }
+}
