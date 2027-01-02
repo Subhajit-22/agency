@@ -52,6 +52,7 @@ export function PricingSection({
   const [service, setService] = useState<string>(preselectedService || 'Photography');
   const [budget, setBudget] = useState('₹10,000 – ₹25,000');
   const [message, setMessage] = useState('');
+  const [honeypot, setHoneypot] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Sync external preselection smoothly when user clicks "Book this service"
@@ -120,7 +121,7 @@ export function PricingSection({
             service,
             budget,
             message: message.trim(),
-            recipient: recipientEmail,
+            website: honeypot,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -414,7 +415,7 @@ export function PricingSection({
               <a
                 href={`https://wa.me/${cleanWa}`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="group flex items-center justify-between rounded-2xl border border-[#EFE6D8]/15 bg-[#161211] p-4 transition hover:border-[#C22F4A]"
               >
                 <div className="flex items-center gap-3.5">
@@ -435,7 +436,7 @@ export function PricingSection({
                 <a
                   href={`https://instagram.com/${config.contact.instagram.replace(/^@/, '')}`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="flex items-center gap-3 rounded-2xl border border-[#EFE6D8]/15 bg-[#161211] p-4 transition hover:border-[#C22F4A]"
                 >
                   <Instagram className="h-5 w-5 text-[#DE4A64]" />
@@ -571,6 +572,17 @@ export function PricingSection({
               {submitting ? 'Sending Brief...' : 'Send Project Brief'}
               <Send className="h-3.5 w-3.5" />
             </button>
+            {/* Anti-spam honeypot field — visually hidden from real users */}
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+              className="absolute -left-[9999px] h-0 w-0 opacity-0"
+            />
           </form>
         </div>
       </div>

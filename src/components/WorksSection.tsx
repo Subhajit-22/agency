@@ -543,14 +543,16 @@ export function WorksSection({
                         alt={lightboxWork.title}
                         className="max-h-[45vh] rounded-xl object-contain"
                       />
-                      <a
-                        href={lightboxWork.videoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 rounded-full bg-[#C22F4A] px-6 py-3 text-xs font-bold uppercase tracking-[0.14em] text-[#F7F2EA]"
-                      >
-                        Open Video Link <ArrowUpRight className="h-4 w-4" />
-                      </a>
+                      {/^https?:\/\//i.test(lightboxWork.videoUrl) && (
+                        <a
+                          href={lightboxWork.videoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-full bg-[#C22F4A] px-6 py-3 text-xs font-bold uppercase tracking-[0.14em] text-[#F7F2EA]"
+                        >
+                          Open Video Link <ArrowUpRight className="h-4 w-4" />
+                        </a>
+                      )}
                     </div>
                   )
                 ) : (

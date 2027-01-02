@@ -7,7 +7,59 @@ interface BriefPayload {
   service?: string;
   budget?: string;
   message?: string;
-  recipient?: string;
+  website?: string; // honeypot field — humans leave empty
+}
+
+const RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const RATE_MAX_REQUESTS = 5;
+const rateBuckets = new Map<string, number[]>();
+
+const ALLOWED_ORIGINS = [
+  'https://vyshual.vercel.app',
+  'https://agency-phi-teal.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:4173',
+];
+
+const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]{1,64}@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,63}$/;
+
+function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true; // allow same-origin server/curl checks without Origin header
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  // Allow Vercel preview deployments for this project
+  if (/^https:\/\/(vyshual|agency)(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return true;
+  return false;
+}
+
+function getClientIp(req: any): string {
+  const fwd = req.headers?.['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0].trim();
+  const realIp = req.headers?.['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.length > 0) return realIp.trim();
+  return 'unknown';
+}
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const recent = (rateBuckets.get(ip) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (recent.length >= RATE_MAX_REQUESTS) {
+    rateBuckets.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  rateBuckets.set(ip, recent);
+  // Keep memory bounded across warm containers
+  if (rateBuckets.size > 500) {
+    for (const [k, times] of rateBuckets.entries()) {
+      if (times.every((t) => now - t >= RATE_WINDOW_MS)) rateBuckets.delete(k);
+    }
+  }
+  return true;
+}
+
+/** Strip CR/LF control characters to prevent SMTP header injection */
+function sanitizeHeader(value: string, maxLen: number): string {
+  return value.replace(/[\r\n\t\0]+/g, ' ').trim().slice(0, maxLen);
 }
 
 function escapeHtml(value: string): string {
@@ -20,28 +72,64 @@ function escapeHtml(value: string): string {
 }
 
 export default async function handler(req: any, res: any) {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
   if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
     res.status(405).json({ ok: false, error: 'Method not allowed' });
+    return;
+  }
+
+  const origin = req.headers?.origin;
+  if (!isAllowedOrigin(origin)) {
+    res.status(403).json({ ok: false, error: 'Forbidden origin' });
+    return;
+  }
+
+  const ip = getClientIp(req);
+  if (!checkRateLimit(ip)) {
+    res.status(429).json({
+      ok: false,
+      error: 'Too many briefs submitted recently. Please try again in a few minutes.',
+    });
     return;
   }
 
   let body: BriefPayload = {};
   try {
-    body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    if (typeof req.body === 'string') {
+      if (req.body.length > 16_000) {
+        res.status(413).json({ ok: false, error: 'Request too large' });
+        return;
+      }
+      body = JSON.parse(req.body);
+    } else {
+      body = req.body || {};
+    }
   } catch {
     res.status(400).json({ ok: false, error: 'Invalid JSON payload' });
     return;
   }
 
-  const name = String(body.name || '').trim();
-  const email = String(body.email || '').trim();
-  const phone = String(body.phone || '').trim() || 'Not provided';
-  const service = String(body.service || '').trim() || 'General Inquiry';
-  const budget = String(body.budget || '').trim() || 'Not specified';
-  const message = String(body.message || '').trim();
+  // Honeypot trap: bots that fill hidden "website" field get silent 200 without sending email
+  if (typeof body.website === 'string' && body.website.trim().length > 0) {
+    res.status(200).json({ ok: true, method: 'filtered' });
+    return;
+  }
 
-  if (name.length < 2 || !email.includes('@') || message.length < 5) {
-    res.status(400).json({ ok: false, error: 'Please provide name, valid email, and message.' });
+  const name = sanitizeHeader(String(body.name || ''), 100);
+  const email = sanitizeHeader(String(body.email || ''), 120);
+  const phone = sanitizeHeader(String(body.phone || ''), 30) || 'Not provided';
+  const service = sanitizeHeader(String(body.service || ''), 80) || 'General Inquiry';
+  const budget = sanitizeHeader(String(body.budget || ''), 60) || 'Not specified';
+  const message = String(body.message || '').replace(/\0/g, '').trim().slice(0, 2000);
+
+  if (name.length < 2 || !EMAIL_RE.test(email) || message.length < 5) {
+    res.status(400).json({
+      ok: false,
+      error: 'Please provide a valid name, email address, and project brief.',
+    });
     return;
   }
 
@@ -50,15 +138,12 @@ export default async function handler(req: any, res: any) {
   const gmailPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
   const web3Key = process.env.WEB3FORMS_ACCESS_KEY || '';
 
-  // Primary: Direct Gmail SMTP via App Password (zero third-party middleman)
+  // Primary: Direct Gmail SMTP via App Password
   if (gmailPass) {
     try {
       const transporter = nodemailer.createTransport({
         service: 'gmail',
-        auth: {
-          user: gmailUser,
-          pass: gmailPass,
-        },
+        auth: { user: gmailUser, pass: gmailPass },
       });
 
       const html = `
@@ -109,14 +194,14 @@ export default async function handler(req: any, res: any) {
       res.status(200).json({ ok: true, method: 'gmail-smtp' });
       return;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'SMTP error';
-      console.error('Gmail SMTP failed:', msg);
-      res.status(502).json({ ok: false, error: msg });
+      // Log internally, never leak raw SMTP server errors to clients
+      console.error('Gmail SMTP failed:', err instanceof Error ? err.message : 'unknown');
+      res.status(502).json({ ok: false, error: 'Unable to deliver email right now.' });
       return;
     }
   }
 
-  // Fallback: Web3Forms (free Cloudflare-backed endpoint)
+  // Optional fallback: Web3Forms
   if (web3Key) {
     try {
       const wfRes = await fetch('https://api.web3forms.com/submit', {
@@ -140,18 +225,14 @@ export default async function handler(req: any, res: any) {
         res.status(200).json({ ok: true, method: 'web3forms' });
         return;
       }
-      res.status(502).json({ ok: false, error: data.message || 'Web3Forms failed' });
+      res.status(502).json({ ok: false, error: 'Unable to deliver email right now.' });
       return;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Web3Forms error';
-      res.status(502).json({ ok: false, error: msg });
+      console.error('Web3Forms failed:', err instanceof Error ? err.message : 'unknown');
+      res.status(502).json({ ok: false, error: 'Unable to deliver email right now.' });
       return;
     }
   }
 
-  res.status(503).json({
-    ok: false,
-    needsSetup: true,
-    error: 'Email transport not configured yet (add GMAIL_APP_PASSWORD or WEB3FORMS_ACCESS_KEY in Vercel env vars).',
-  });
+  res.status(503).json({ ok: false, error: 'Email transport not configured.' });
 }

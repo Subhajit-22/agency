@@ -96,7 +96,7 @@ export function Footer({ config, onNavigate, onSecretVaultTrigger }: FooterProps
                     <a
                       href={`https://instagram.com/${config.contact.instagram.replace(/^@/, '')}`}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 transition hover:text-[#DE4A64]"
                     >
                       {config.contact.instagram} <ArrowUpRight className="h-3.5 w-3.5" />
@@ -130,7 +130,7 @@ export function Footer({ config, onNavigate, onSecretVaultTrigger }: FooterProps
             <a
               href={`https://instagram.com/${config.contact.instagram.replace(/^@/, '')}`}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="group flex items-center gap-3 rounded-xl px-4 py-3 transition hover:bg-[#C22F4A]/15 sm:border-x sm:border-[#EFE6D8]/10"
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EFE6D8] text-[#0D0B0A] transition-colors group-hover:bg-[#C22F4A] group-hover:text-[#F7F2EA]">
