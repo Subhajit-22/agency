@@ -427,25 +427,63 @@ export function PricingSection({
                 </div>
               </div>
 
-              <a
-                href={`https://wa.me/${cleanWa}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group flex items-center justify-between rounded-2xl border border-[#EFE6D8]/15 bg-[#161211] p-4 transition hover:border-[#C22F4A]"
-              >
+              <div className="rounded-2xl border border-[#EFE6D8]/15 bg-[#161211] p-4">
                 <div className="flex items-center gap-3.5">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#C22F4A]/20 text-[#DE4A64] group-hover:bg-[#C22F4A] group-hover:text-[#F7F2EA]">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#C22F4A]/20 text-[#DE4A64]">
                     <MessageCircle className="h-5 w-5" />
                   </span>
                   <div>
                     <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#EFE6D8]/55">
-                      WhatsApp Fast Track
+                      WhatsApp Fast Track (
+                      {
+                        Array.from(
+                          new Set(
+                            [
+                              ...(config.contact.phones && config.contact.phones.length > 0
+                                ? config.contact.phones
+                                : []),
+                              config.contact.whatsapp,
+                              config.contact.phone,
+                            ].filter(Boolean)
+                          )
+                        ).length
+                      }{' '}
+                      Lines)
                     </p>
-                    <p className="font-medium text-[#F7F2EA]">{config.contact.whatsapp}</p>
+                    <p className="text-xs text-[#EFE6D8]/70">Tap any number to open WhatsApp chat</p>
                   </div>
                 </div>
-                <ArrowUpRight className="h-4 w-4 text-[#EFE6D8]/40 group-hover:text-[#DE4A64]" />
-              </a>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {Array.from(
+                    new Set(
+                      [
+                        ...(config.contact.phones && config.contact.phones.length > 0
+                          ? config.contact.phones
+                          : []),
+                        config.contact.whatsapp,
+                        config.contact.phone,
+                      ].filter(Boolean)
+                    )
+                  ).map((num) => {
+                    const waDigits = num.replace(/[^\d]/g, '') || cleanWa;
+                    const greeting = encodeURIComponent(
+                      `Hi ${config.brandName} team! I'd like to discuss a project.`
+                    );
+                    return (
+                      <a
+                        key={`wa-${num}`}
+                        href={`https://wa.me/${waDigits}?text=${greeting}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#EFE6D8]/18 bg-[#0D0B0A] px-3 py-1.5 font-mono text-xs font-medium text-[#F7F2EA] transition hover:border-[#C22F4A] hover:bg-[#C22F4A]"
+                      >
+                        {num}
+                        <ArrowUpRight className="h-3 w-3 opacity-60" />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <a
