@@ -105,16 +105,14 @@ export function PricingSection({
       // 1. Save to Firestore / Admin Vault private inquiries inbox
       await submitPublicInquiry({ name, email, phone, service, budget, message });
 
-      // 2. Dispatch project brief directly to agency Gmail (vyshual.service@gmail.com)
+      // 2. Dispatch project brief via Vercel serverless endpoint (/api/send-brief)
+      //    (Replaces dead formsubmit.co DNS; sends straight to vyshual.service@gmail.com!)
       const recipientEmail = config.contact.email || 'vyshual.service@gmail.com';
       let emailDelivered = false;
       try {
-        const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(recipientEmail)}`, {
+        const res = await fetch('/api/send-brief', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({
             name: name.trim(),
             email: email.trim(),
@@ -122,15 +120,13 @@ export function PricingSection({
             service,
             budget,
             message: message.trim(),
-            _subject: `New ${config.brandName} Project Brief — ${service} (${name.trim()})`,
-            _template: 'table',
-            _captcha: 'false',
-            _replyto: email.trim(),
+            recipient: recipientEmail,
           }),
         });
-        emailDelivered = res.ok;
+        const data = await res.json().catch(() => ({}));
+        emailDelivered = Boolean(res.ok && data.ok);
       } catch (mailErr) {
-        console.warn('Direct email dispatch fallback:', mailErr);
+        console.warn('Serverless email dispatch fallback:', mailErr);
       }
 
       setName('');
@@ -139,8 +135,8 @@ export function PricingSection({
       setMessage('');
       onNotify(
         emailDelivered
-          ? `Brief sent directly to ${recipientEmail}! We'll reply shortly.`
-          : `Brief saved! For instant response, email ${recipientEmail} or call us directly.`,
+          ? `Brief delivered directly to ${recipientEmail}! We'll reply shortly.`
+          : `Brief saved to our studio inbox! For instant reply, email ${recipientEmail} or call us.`,
         'success'
       );
     } catch (err) {
