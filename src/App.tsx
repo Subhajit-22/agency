@@ -17,6 +17,7 @@ import {
   subscribeSiteConfig,
   subscribeWorks,
 } from './lib/store';
+import { isFirebaseConfigured } from './lib/firebase';
 import { SEED_PRICING, SEED_REVIEWS, SEED_SITE_CONFIG, SEED_WORKS } from './data/seedData';
 import type { PricingTier, ReviewItem, ServiceCategory, SiteConfig, WorkItem } from './types';
 
@@ -29,7 +30,7 @@ export function App() {
   const [config, setConfig] = useState<SiteConfig>(SEED_SITE_CONFIG);
   const [works, setWorks] = useState<WorkItem[]>(SEED_WORKS);
   const [pricing, setPricing] = useState<PricingTier[]>(SEED_PRICING);
-  const [reviews, setReviews] = useState<ReviewItem[]>(SEED_REVIEWS);
+  const [reviews, setReviews] = useState<ReviewItem[]>(isFirebaseConfigured ? [] : SEED_REVIEWS);
 
   const [showVault, setShowVault] = useState<boolean>(isVaultPath);
   const [activeSection, setActiveSection] = useState<'work' | 'pricing' | 'reviews'>('work');

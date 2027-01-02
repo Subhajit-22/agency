@@ -168,10 +168,6 @@ export function subscribePricing(
   return onSnapshot(
     q,
     (snap) => {
-      if (snap.empty) {
-        cb(SEED_PRICING.filter((t) => includeHidden || t.visible));
-        return;
-      }
       const list = snap.docs
         .map((d) => ({ ...(d.data() as Omit<PricingTier, 'id'>), id: d.id }))
         .filter((t) => includeHidden || t.visible);
@@ -210,10 +206,7 @@ export function subscribeReviews(
   return onSnapshot(
     q,
     (snap) => {
-      if (snap.empty && !includeUnapproved) {
-        cb(SEED_REVIEWS);
-        return;
-      }
+      // Never resurrect fake SEED_REVIEWS when live Firestore has zero approved reviews
       const list = snap.docs.map((d) => {
         const data = d.data();
         const ts =
@@ -231,8 +224,8 @@ export function subscribeReviews(
       cb(list);
     },
     (err) => {
-      console.warn('reviews snapshot fallback:', err.message);
-      cb(SEED_REVIEWS);
+      console.warn('reviews snapshot error:', err.message);
+      cb([]);
     }
   );
 }
@@ -514,15 +507,5 @@ export async function seedFirestoreFromCurrentData(): Promise<void> {
     const { id, ...rest } = t;
     await setDoc(doc(db, 'pricing', id), rest);
   }
-  for (const r of SEED_REVIEWS) {
-    const { id, createdAt: _c, ...rest } = r;
-    const ref = doc(db, 'reviews', id);
-    const existing = await getDoc(ref);
-    await setDoc(ref, {
-      ...rest,
-      createdAt: existing.exists() && existing.data().createdAt
-        ? existing.data().createdAt
-        : serverTimestamp(),
-    });
-  }
+  // Intentionally do NOT re-seed sample reviews so deleted fake reviews stay deleted forever!
 }
