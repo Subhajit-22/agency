@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowUpRight,
@@ -27,14 +27,11 @@ interface PricingSectionProps {
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
-const SCOPE_ESTIMATOR_ITEMS: { name: ServiceCategory; base: number; unit: string }[] = [
-  { name: 'Photography', base: 6500, unit: 'half-day' },
-  { name: 'Videography', base: 14000, unit: '4K shoot' },
-  { name: 'Video Editing', base: 3500, unit: 'per edit' },
-  { name: 'Graphics Designing', base: 2500, unit: 'per set' },
-  { name: 'Logo Designing', base: 5000, unit: 'full kit' },
-  { name: 'Reel Shoot', base: 3000, unit: 'per reel' },
-];
+function parseServicePrice(raw: string): number {
+  const digits = String(raw || '').replace(/[^\d]/g, '');
+  const parsed = Number.parseInt(digits, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
 
 export function PricingSection({
   config,
@@ -42,10 +39,21 @@ export function PricingSection({
   preselectedService,
   onNotify,
 }: PricingSectionProps) {
-  const [selectedServices, setSelectedServices] = useState<ServiceCategory[]>([
-    'Photography',
-    'Reel Shoot',
-  ]);
+  // Dynamically synced with live config.services edited/added in Vault!
+  const estimatorItems = useMemo(
+    () =>
+      (config.services || []).map((srv) => ({
+        id: srv.id,
+        name: srv.title,
+        base: parseServicePrice(srv.startingPrice),
+        unit: srv.turnaround || srv.shortTag,
+      })),
+    [config.services]
+  );
+
+  const [selectedServices, setSelectedServices] = useState<string[]>(() =>
+    (config.services || []).slice(0, 2).map((s) => s.title)
+  );
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -55,22 +63,30 @@ export function PricingSection({
   const [honeypot, setHoneypot] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Drop any service names that were deleted or renamed in Admin Vault
+  useEffect(() => {
+    const validNames = new Set<string>(estimatorItems.map((i) => i.name));
+    setSelectedServices((prev) => {
+      const next = prev.filter((name) => validNames.has(name));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [estimatorItems]);
+
   // Sync external preselection smoothly when user clicks "Book this service"
   if (preselectedService && service !== preselectedService && !message) {
     setService(preselectedService);
   }
 
   const estimateTotal = useMemo(() => {
-    return SCOPE_ESTIMATOR_ITEMS.filter((i) => selectedServices.includes(i.name)).reduce(
-      (sum, i) => sum + i.base,
-      0
-    );
-  }, [selectedServices]);
+    return estimatorItems
+      .filter((i) => selectedServices.includes(i.name))
+      .reduce((sum, i) => sum + i.base, 0);
+  }, [estimatorItems, selectedServices]);
 
   const bundleDiscount = selectedServices.length >= 3 ? Math.round(estimateTotal * 0.1) : 0;
   const finalEstimate = estimateTotal - bundleDiscount;
 
-  const toggleScope = (srv: ServiceCategory) => {
+  const toggleScope = (srv: string) => {
     setSelectedServices((prev) =>
       prev.includes(srv) ? prev.filter((s) => s !== srv) : [...prev, srv]
     );
@@ -288,11 +304,11 @@ export function PricingSection({
               </div>
 
               <div className="flex flex-wrap gap-2.5">
-                {SCOPE_ESTIMATOR_ITEMS.map((item) => {
+                {estimatorItems.map((item) => {
                   const selected = selectedServices.includes(item.name);
                   return (
                     <button
-                      key={item.name}
+                      key={item.id || item.name}
                       type="button"
                       onClick={() => toggleScope(item.name)}
                       className={`flex items-center gap-2 rounded-full border-2 px-4 py-2.5 text-xs font-semibold transition-all ${

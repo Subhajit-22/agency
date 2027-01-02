@@ -5,14 +5,15 @@ import type { SiteConfig } from '../types';
 
 interface NavbarProps {
   config: SiteConfig;
-  activeSection: 'work' | 'pricing' | 'reviews';
-  onNavigate: (id: 'work' | 'pricing' | 'reviews' | 'contact') => void;
+  activeSection: 'work' | 'pricing' | 'reviews' | 'tracking';
+  onNavigate: (id: 'work' | 'pricing' | 'reviews' | 'tracking' | 'contact') => void;
 }
 
-const NAV_ITEMS: { id: 'work' | 'pricing' | 'reviews'; label: string; idx: string }[] = [
+const NAV_ITEMS: { id: 'work' | 'pricing' | 'reviews' | 'tracking'; label: string; idx: string }[] = [
   { id: 'work', label: 'Works', idx: '01' },
   { id: 'pricing', label: 'Pricing', idx: '02' },
   { id: 'reviews', label: 'Reviews', idx: '03' },
+  { id: 'tracking', label: 'Tracking', idx: '04' },
 ];
 
 export function Navbar({ config, activeSection, onNavigate }: NavbarProps) {
@@ -27,7 +28,7 @@ export function Navbar({ config, activeSection, onNavigate }: NavbarProps) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const handleNav = (id: 'work' | 'pricing' | 'reviews' | 'contact') => {
+  const handleNav = (id: 'work' | 'pricing' | 'reviews' | 'tracking' | 'contact') => {
     setMobileOpen(false);
     onNavigate(id);
   };

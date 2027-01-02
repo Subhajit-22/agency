@@ -24,6 +24,7 @@ import type {
   PricingTier,
   ReviewItem,
   SiteConfig,
+  TrackingItem,
   WorkItem,
 } from '../types';
 
@@ -33,6 +34,7 @@ const KEYS = {
   pricing: 'vyshual_agency_pricing_v2',
   reviews: 'vyshual_agency_reviews_v2',
   inquiries: 'vyshual_agency_inquiries_v2',
+  tracking: 'vyshual_agency_tracking_v1',
 };
 
 const localListeners = new Set<() => void>();
@@ -508,4 +510,137 @@ export async function seedFirestoreFromCurrentData(): Promise<void> {
     await setDoc(doc(db, 'pricing', id), rest);
   }
   // Intentionally do NOT re-seed sample reviews so deleted fake reviews stay deleted forever!
+}
+
+/* ────────────────── PROJECT TRACKING (PRIVACY-FIRST) ────────────────── */
+
+function normalizeTrackingDoc(data: Record<string, unknown>, fallbackCode: string): TrackingItem {
+  const toIso = (val: unknown) =>
+    val && typeof (val as { toDate?: () => Date }).toDate === 'function'
+      ? (val as { toDate: () => Date }).toDate().toISOString()
+      : typeof val === 'string'
+        ? val
+        : new Date().toISOString();
+
+  return {
+    trackingCode: String(data.trackingCode || fallbackCode).toUpperCase(),
+    clientName: String(data.clientName || ''),
+    projectTitle: String(data.projectTitle || ''),
+    service: String(data.service || ''),
+    stageIndex: Math.max(0, Math.min(5, Number(data.stageIndex) || 0)),
+    progress: Math.max(0, Math.min(100, Number(data.progress) || 0)),
+    eta: String(data.eta || ''),
+    assignedLead: String(data.assignedLead || ''),
+    latestNote: String(data.latestNote || ''),
+    deliveryUrl: String(data.deliveryUrl || ''),
+    updates: Array.isArray(data.updates) ? (data.updates as TrackingItem['updates']) : [],
+    createdAt: toIso(data.createdAt),
+    updatedAt: toIso(data.updatedAt),
+  };
+}
+
+/** Public single-doc lookup by exact Tracking ID (never exposes other clients' projects) */
+export async function lookupTrackingByCode(rawCode: string): Promise<TrackingItem | null> {
+  const code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!code || code.length < 4) return null;
+
+  if (!isFirebaseConfigured || !db) {
+    const list = readLocal<TrackingItem[]>(KEYS.tracking, []);
+    return list.find((t) => t.trackingCode.toUpperCase() === code) || null;
+  }
+
+  const snap = await getDoc(doc(db, 'tracking', code));
+  if (!snap.exists()) return null;
+  return normalizeTrackingDoc(snap.data() as Record<string, unknown>, code);
+}
+
+/** Admin-only real-time list of all tracked projects */
+export function subscribeAllTracking(cb: (items: TrackingItem[]) => void): () => void {
+  if (!isFirebaseConfigured || !db) {
+    const emit = () => {
+      const list = readLocal<TrackingItem[]>(KEYS.tracking, []).sort((a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt)
+      );
+      cb(list);
+    };
+    emit();
+    return subscribeLocal(emit);
+  }
+
+  const q = query(collection(db, 'tracking'), orderBy('updatedAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      cb(
+        snap.docs.map((d) =>
+          normalizeTrackingDoc(d.data() as Record<string, unknown>, d.id)
+        )
+      );
+    },
+    (err) => {
+      console.warn('tracking snapshot error:', err.message);
+      cb([]);
+    }
+  );
+}
+
+/** Admin-only create or update a tracked project (preserves immutable createdAt) */
+export async function saveTrackingItem(
+  item: Omit<TrackingItem, 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const code = item.trackingCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const nowIso = new Date().toISOString();
+  const cleanPayload = {
+    trackingCode: code,
+    clientName: item.clientName.trim(),
+    projectTitle: item.projectTitle.trim(),
+    service: item.service.trim(),
+    stageIndex: Math.max(0, Math.min(5, Math.round(item.stageIndex))),
+    progress: Math.max(0, Math.min(100, Math.round(item.progress))),
+    eta: item.eta.trim(),
+    assignedLead: item.assignedLead.trim(),
+    latestNote: item.latestNote.trim(),
+    deliveryUrl: item.deliveryUrl.trim(),
+    updates: (item.updates || []).slice(0, 40),
+  };
+
+  if (!isFirebaseConfigured || !db) {
+    const list = readLocal<TrackingItem[]>(KEYS.tracking, []);
+    const existing = list.find((t) => t.trackingCode === code);
+    const nextItem: TrackingItem = {
+      ...cleanPayload,
+      createdAt: existing?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+    const nextList = existing
+      ? list.map((t) => (t.trackingCode === code ? nextItem : t))
+      : [nextItem, ...list];
+    writeLocal(KEYS.tracking, nextList);
+    return;
+  }
+
+  const ref = doc(db, 'tracking', code);
+  const existing = await getDoc(ref);
+  await setDoc(ref, {
+    ...cleanPayload,
+    createdAt:
+      existing.exists() && existing.data().createdAt
+        ? existing.data().createdAt
+        : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function removeTrackingItem(code: string): Promise<void> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!isFirebaseConfigured || !db) {
+    writeLocal(
+      KEYS.tracking,
+      readLocal<TrackingItem[]>(KEYS.tracking, []).filter(
+        (t) => t.trackingCode !== cleanCode
+      )
+    );
+    return;
+  }
+  await deleteDoc(doc(db, 'tracking', cleanCode));
 }

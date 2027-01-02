@@ -5,7 +5,9 @@ import {
   ArrowLeft,
   BadgeCheck,
   Check,
+  Copy,
   Database,
+  ExternalLink,
   Eye,
   EyeOff,
   Film,
@@ -16,6 +18,7 @@ import {
   LogOut,
   Mail,
   MessageSquare,
+  PackageCheck,
   Plus,
   RefreshCw,
   Save,
@@ -38,12 +41,15 @@ import {
   removeInquiry,
   removePricingTier,
   removeReview,
+  removeTrackingItem,
   removeWork,
   resetLocalDemoData,
   savePricingTier,
   saveSiteConfig,
+  saveTrackingItem,
   saveWork,
   seedFirestoreFromCurrentData,
+  subscribeAllTracking,
   subscribeInquiries,
   subscribeReviews,
   subscribeWorks,
@@ -53,11 +59,14 @@ import {
 import { compressImageFile } from '../lib/imageUtils';
 import {
   ALL_SERVICE_CATEGORIES,
+  TRACKING_STAGES,
   type InquiryItem,
   type PricingTier,
   type ReviewItem,
   type ServiceCategory,
+  type ServiceItem,
   type SiteConfig,
+  type TrackingItem,
   type WorkItem,
 } from '../types';
 
@@ -68,7 +77,18 @@ interface AdminVaultProps {
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
-type AdminTab = 'brand' | 'works' | 'pricing' | 'contact' | 'reviews' | 'inquiries' | 'team';
+type AdminTab = 'brand' | 'works' | 'pricing' | 'contact' | 'reviews' | 'inquiries' | 'tracking' | 'team';
+
+const STAGE_PROGRESS = [10, 25, 45, 70, 88, 100];
+
+function generateTrackingCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const buf = new Uint8Array(8);
+  crypto.getRandomValues(buf);
+  const seg1 = Array.from(buf.slice(0, 4), (b) => chars[b % chars.length]).join('');
+  const seg2 = Array.from(buf.slice(4, 8), (b) => chars[b % chars.length]).join('');
+  return `VYS-${seg1}-${seg2}`;
+}
 
 const EMPTY_WORK: Omit<WorkItem, 'id'> = {
   title: '',
@@ -109,6 +129,23 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
   const [adminWorks, setAdminWorks] = useState<WorkItem[]>([]);
   const [adminReviews, setAdminReviews] = useState<ReviewItem[]>([]);
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
+  const [trackingItems, setTrackingItems] = useState<TrackingItem[]>([]);
+
+  const [showTrackModal, setShowTrackModal] = useState(false);
+  const [trackDraft, setTrackDraft] = useState<Omit<TrackingItem, 'createdAt' | 'updatedAt'>>({
+    trackingCode: '',
+    clientName: '',
+    projectTitle: '',
+    service: 'Photography',
+    stageIndex: 0,
+    progress: 10,
+    eta: '',
+    assignedLead: '',
+    latestNote: 'Project booked and brief received.',
+    deliveryUrl: '',
+    updates: [],
+  });
+  const [quickNoteMap, setQuickNoteMap] = useState<Record<string, string>>({});
 
   const [editingWork, setEditingWork] = useState<WorkItem | null>(null);
   const [workForm, setWorkForm] = useState<Omit<WorkItem, 'id'>>(EMPTY_WORK);
@@ -153,10 +190,12 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
     const u1 = subscribeWorks(true, setAdminWorks);
     const u2 = subscribeReviews(true, setAdminReviews);
     const u3 = subscribeInquiries(setInquiries);
+    const u4 = subscribeAllTracking(setTrackingItems);
     return () => {
       u1();
       u2();
       u3();
+      u4();
     };
   }, [isAuthenticated]);
 
@@ -420,6 +459,7 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
       icon: Inbox,
       badge: inquiries.filter((i) => i.status === 'new').length || undefined,
     },
+    { id: 'tracking', label: 'Tracking', icon: PackageCheck, badge: trackingItems.length || undefined },
     { id: 'team', label: 'Access & DB', icon: Users },
   ];
 
@@ -1010,17 +1050,62 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
             </div>
 
             <div className="rounded-3xl border border-[#EFE6D8]/12 bg-[#161211] p-6">
-              <h2 className="font-display text-xl font-bold">06 Core Services Editor</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-xl font-bold">
+                    Services Editor (Auto-syncs Custom Bundle Pricing)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#EFE6D8]/60">
+                    Any service added, renamed, or repriced here updates the Bundle Estimator live after saving.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextNum = draftConfig.services.length + 1;
+                    const newSrv: ServiceItem = {
+                      id: `srv-${Date.now()}`,
+                      index: String(nextNum).padStart(2, '0'),
+                      title: 'New Service' as ServiceCategory,
+                      shortTag: 'CUSTOM SERVICE',
+                      description: 'Describe what this service delivers.',
+                      deliverables: ['Deliverable 1', 'Deliverable 2'],
+                      turnaround: '3–5 Days',
+                      startingPrice: '₹5,000',
+                      sampleImage: '/media/crimson-daisy.webp',
+                      metricLabel: 'Turnaround',
+                      metricValue: 'Fast',
+                    };
+                    setDraftConfig({
+                      ...draftConfig,
+                      services: [...draftConfig.services, newSrv],
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#C22F4A] px-4 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[#F7F2EA] hover:bg-[#DE4A64]"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Service
+                </button>
+              </div>
               <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                 {draftConfig.services.map((srv, idx) => (
                   <div
                     key={srv.id}
-                    className="rounded-2xl border border-[#EFE6D8]/12 bg-[#0D0B0A] p-4 space-y-3"
+                    className="space-y-3 rounded-2xl border border-[#EFE6D8]/12 bg-[#0D0B0A] p-4"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-display text-base font-bold text-[#F7F2EA]">
-                        {srv.index}. {srv.title}
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-[#DE4A64]">
+                        {String(idx + 1).padStart(2, '0')}
                       </span>
+                      <input
+                        value={srv.title}
+                        onChange={(e) => {
+                          const services = [...draftConfig.services];
+                          services[idx] = { ...srv, title: e.target.value as ServiceCategory };
+                          setDraftConfig({ ...draftConfig, services });
+                        }}
+                        placeholder="Service name"
+                        className="min-w-0 flex-1 rounded-lg border border-[#EFE6D8]/15 bg-[#161211] px-2.5 py-1.5 font-display text-sm font-bold text-[#F7F2EA] outline-none focus:border-[#C22F4A]"
+                      />
                       <input
                         value={srv.startingPrice}
                         onChange={(e) => {
@@ -1028,8 +1113,24 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
                           services[idx] = { ...srv, startingPrice: e.target.value };
                           setDraftConfig({ ...draftConfig, services });
                         }}
-                        className="w-24 rounded-lg border border-[#EFE6D8]/20 bg-[#161211] px-2.5 py-1 text-right font-mono text-xs text-[#DE4A64]"
+                        placeholder="₹5,000"
+                        className="w-24 rounded-lg border border-[#EFE6D8]/20 bg-[#161211] px-2.5 py-1.5 text-right font-mono text-xs text-[#DE4A64]"
                       />
+                      {draftConfig.services.length > 1 && (
+                        <button
+                          type="button"
+                          title="Remove service"
+                          onClick={() => {
+                            const next = draftConfig.services
+                              .filter((_, i) => i !== idx)
+                              .map((s, i) => ({ ...s, index: String(i + 1).padStart(2, '0') }));
+                            setDraftConfig({ ...draftConfig, services: next });
+                          }}
+                          className="rounded-lg border border-[#EFE6D8]/15 p-1.5 text-[#DE4A64] hover:bg-[#C22F4A]/20"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                     <textarea
                       rows={2}
@@ -1206,7 +1307,198 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
           </div>
         )}
 
-        {/* ─── TAB 7: ACCESS & DATABASE ─── */}
+        {/* ─── TAB 7: CLIENT PROJECT TRACKING ─── */}
+        {activeTab === 'tracking' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-2xl font-extrabold">Client Project Tracking</h2>
+                <p className="text-sm text-[#EFE6D8]/65">
+                  Each client sees <strong>only</strong> their own project using their random private Tracking ID.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackDraft({
+                    trackingCode: generateTrackingCode(),
+                    clientName: '',
+                    projectTitle: '',
+                    service: draftConfig.services[0]?.title || 'Photography',
+                    stageIndex: 0,
+                    progress: STAGE_PROGRESS[0],
+                    eta: '',
+                    assignedLead: '',
+                    latestNote: 'Project booked and brief received.',
+                    deliveryUrl: '',
+                    updates: [],
+                  });
+                  setShowTrackModal(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-full bg-[#C22F4A] px-5 py-3 text-xs font-bold uppercase tracking-[0.14em] text-[#F7F2EA] shadow-rose-glow hover:bg-[#DE4A64]"
+              >
+                <Plus className="h-4 w-4" /> New Tracked Project
+              </button>
+            </div>
+
+            {trackingItems.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-[#EFE6D8]/20 bg-[#161211] p-10 text-center text-sm text-[#EFE6D8]/60">
+                No tracked projects yet. Create one to generate a shareable Tracking ID &amp; live link for your client.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                {trackingItems.map((item) => {
+                  const shareUrl = `${window.location.origin}/?track=${encodeURIComponent(item.trackingCode)}#tracking`;
+                  return (
+                    <div
+                      key={item.trackingCode}
+                      className="rounded-3xl border border-[#EFE6D8]/15 bg-[#161211] p-5 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-[#C22F4A] px-3 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em]">
+                              {item.trackingCode}
+                            </span>
+                            <span className="font-mono text-[10px] uppercase text-[#EFE6D8]/60">
+                              {item.service} · {item.progress}%
+                            </span>
+                          </div>
+                          <h3 className="mt-2 font-display text-lg font-bold">{item.projectTitle}</h3>
+                          <p className="text-xs text-[#EFE6D8]/65">
+                            Client: {item.clientName} {item.eta ? `· ETA: ${item.eta}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            title="Copy client tracking link"
+                            onClick={async () => {
+                              await navigator.clipboard?.writeText(shareUrl);
+                              onNotify(`Copied tracking link for ${item.trackingCode}!`, 'success');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#EFE6D8] px-2.5 py-1.5 text-[10px] font-bold text-[#0D0B0A] hover:bg-[#C22F4A] hover:text-[#F7F2EA]"
+                          >
+                            <Copy className="h-3 w-3" /> Share Link
+                          </button>
+                          <a
+                            href={shareUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-lg border border-[#EFE6D8]/20 p-1.5 text-[#EFE6D8] hover:border-[#DE4A64]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                          <button
+                            type="button"
+                            title="Delete tracking"
+                            onClick={async () => {
+                              await removeTrackingItem(item.trackingCode);
+                              onNotify(`Removed ${item.trackingCode}.`, 'success');
+                            }}
+                            className="rounded-lg border border-[#EFE6D8]/20 p-1.5 text-[#DE4A64] hover:bg-[#C22F4A]/20"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* One-click stage stepper */}
+                      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                        {TRACKING_STAGES.map((stage, idx) => (
+                          <button
+                            key={stage}
+                            type="button"
+                            onClick={async () => {
+                              const nextNote = (quickNoteMap[item.trackingCode] || '').trim() || `Moved to ${stage}.`;
+                              const nextUpdates = [
+                                {
+                                  stage,
+                                  note: nextNote,
+                                  timestamp: new Date().toISOString(),
+                                },
+                                ...(item.updates || []),
+                              ].slice(0, 40);
+                              await saveTrackingItem({
+                                ...item,
+                                stageIndex: idx,
+                                progress: STAGE_PROGRESS[idx],
+                                latestNote: nextNote,
+                                updates: nextUpdates,
+                              });
+                              setQuickNoteMap((m) => ({ ...m, [item.trackingCode]: '' }));
+                              onNotify(`${item.trackingCode} → ${stage} (${STAGE_PROGRESS[idx]}%)`, 'success');
+                            }}
+                            className={`rounded-lg border px-1.5 py-1.5 text-center font-mono text-[9px] font-bold transition ${
+                              item.stageIndex === idx
+                                ? 'border-[#DE4A64] bg-[#C22F4A] text-[#F7F2EA]'
+                                : idx < item.stageIndex
+                                  ? 'border-[#EFE6D8]/25 bg-[#0D0B0A] text-[#EFE6D8]'
+                                  : 'border-[#EFE6D8]/10 bg-[#0D0B0A]/50 text-[#EFE6D8]/45 hover:border-[#EFE6D8]/30'
+                            }`}
+                          >
+                            0{idx + 1}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          value={quickNoteMap[item.trackingCode] || ''}
+                          onChange={(e) =>
+                            setQuickNoteMap((m) => ({ ...m, [item.trackingCode]: e.target.value }))
+                          }
+                          placeholder="Post live update note for client..."
+                          className="flex-1 rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2 text-xs outline-none focus:border-[#C22F4A]"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const note = (quickNoteMap[item.trackingCode] || '').trim();
+                            if (!note) return;
+                            const stage = TRACKING_STAGES[item.stageIndex] || 'Update';
+                            await saveTrackingItem({
+                              ...item,
+                              latestNote: note,
+                              updates: [
+                                { stage, note, timestamp: new Date().toISOString() },
+                                ...(item.updates || []),
+                              ].slice(0, 40),
+                            });
+                            setQuickNoteMap((m) => ({ ...m, [item.trackingCode]: '' }));
+                            onNotify('Client update posted!', 'success');
+                          }}
+                          className="rounded-xl bg-[#EFE6D8] px-4 py-2 text-xs font-bold text-[#0D0B0A] hover:bg-[#C22F4A] hover:text-[#F7F2EA]"
+                        >
+                          Post Note
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const { createdAt: _c, updatedAt: _u, ...rest } = item;
+                            setTrackDraft(rest);
+                            setShowTrackModal(true);
+                          }}
+                          className="rounded-full border border-[#EFE6D8]/20 px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] hover:border-[#DE4A64]"
+                        >
+                          Edit ETA / Delivery Link
+                        </button>
+                        <span className="truncate font-mono text-[10px] text-[#EFE6D8]/45">
+                          {item.latestNote}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ─── TAB 8: ACCESS & DATABASE ─── */}
         {activeTab === 'team' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="rounded-3xl border border-[#EFE6D8]/15 bg-[#161211] p-6">
@@ -1587,6 +1879,177 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
                 className="rounded-full bg-[#C22F4A] px-6 py-2.5 text-xs font-bold uppercase text-[#F7F2EA]"
               >
                 Save Package
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ─── TRACKED PROJECT CREATE/EDIT MODAL ─── */}
+      {showTrackModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0B0A]/85 p-4 backdrop-blur-md">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!trackDraft.trackingCode.trim() || !trackDraft.clientName.trim() || !trackDraft.projectTitle.trim()) {
+                onNotify('Tracking ID, Client Name, and Project Title are required.', 'error');
+                return;
+              }
+              setSaving(true);
+              try {
+                const stageName = TRACKING_STAGES[trackDraft.stageIndex] || TRACKING_STAGES[0];
+                const updates =
+                  trackDraft.updates && trackDraft.updates.length > 0
+                    ? trackDraft.updates
+                    : [
+                        {
+                          stage: stageName,
+                          note: trackDraft.latestNote || 'Project booked and initialized.',
+                          timestamp: new Date().toISOString(),
+                        },
+                      ];
+                await saveTrackingItem({
+                  ...trackDraft,
+                  updates,
+                });
+                setShowTrackModal(false);
+                onNotify(`Saved tracking ${trackDraft.trackingCode}!`, 'success');
+              } catch (err) {
+                console.error(err);
+                const msg = err instanceof Error ? err.message : 'Failed to save tracking item.';
+                onNotify(`Tracking error: ${msg}`, 'error');
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#EFE6D8]/20 bg-[#161211] p-6 shadow-editorial-lg"
+          >
+            <h3 className="font-display text-2xl font-bold">Tracked Client Project</h3>
+            <div className="mt-4 space-y-3.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block font-mono text-[10px] uppercase text-[#DE4A64]">
+                    Tracking ID *
+                  </span>
+                  <input
+                    required
+                    value={trackDraft.trackingCode}
+                    onChange={(e) =>
+                      setTrackDraft({ ...trackDraft, trackingCode: e.target.value.toUpperCase() })
+                    }
+                    className="w-full rounded-xl border border-[#C22F4A]/50 bg-[#0D0B0A] px-3 py-2.5 font-mono text-xs uppercase"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block font-mono text-[10px] uppercase text-[#EFE6D8]/60">
+                    Service
+                  </span>
+                  <input
+                    required
+                    value={trackDraft.service}
+                    onChange={(e) => setTrackDraft({ ...trackDraft, service: e.target.value })}
+                    className="w-full rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2.5 text-sm"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  required
+                  placeholder="Client name *"
+                  value={trackDraft.clientName}
+                  onChange={(e) => setTrackDraft({ ...trackDraft, clientName: e.target.value })}
+                  className="rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2.5 text-sm"
+                />
+                <input
+                  required
+                  placeholder="Project title *"
+                  value={trackDraft.projectTitle}
+                  onChange={(e) => setTrackDraft({ ...trackDraft, projectTitle: e.target.value })}
+                  className="rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1 block font-mono text-[10px] uppercase text-[#EFE6D8]/60">
+                    Current Stage
+                  </span>
+                  <select
+                    value={trackDraft.stageIndex}
+                    onChange={(e) => {
+                      const idx = Number(e.target.value);
+                      setTrackDraft({
+                        ...trackDraft,
+                        stageIndex: idx,
+                        progress: STAGE_PROGRESS[idx] ?? 50,
+                      });
+                    }}
+                    className="w-full rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-2.5 py-2 text-xs"
+                  >
+                    {TRACKING_STAGES.map((st, idx) => (
+                      <option key={st} value={idx}>
+                        0{idx + 1}. {st}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block font-mono text-[10px] uppercase text-[#EFE6D8]/60">
+                    Progress ({trackDraft.progress}%)
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={trackDraft.progress}
+                    onChange={(e) =>
+                      setTrackDraft({ ...trackDraft, progress: Number(e.target.value) })
+                    }
+                    className="mt-2.5 w-full accent-[#C22F4A]"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  placeholder="ETA (e.g. 12 Jan 2027)"
+                  value={trackDraft.eta}
+                  onChange={(e) => setTrackDraft({ ...trackDraft, eta: e.target.value })}
+                  className="rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2 text-xs"
+                />
+                <input
+                  placeholder="Assigned Lead"
+                  value={trackDraft.assignedLead}
+                  onChange={(e) => setTrackDraft({ ...trackDraft, assignedLead: e.target.value })}
+                  className="rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2 text-xs"
+                />
+              </div>
+              <input
+                placeholder="Delivery link (https://drive.google.com/...)"
+                value={trackDraft.deliveryUrl}
+                onChange={(e) => setTrackDraft({ ...trackDraft, deliveryUrl: e.target.value })}
+                className="w-full rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2 text-xs"
+              />
+              <textarea
+                rows={2}
+                placeholder="Latest status note shown to client..."
+                value={trackDraft.latestNote}
+                onChange={(e) => setTrackDraft({ ...trackDraft, latestNote: e.target.value })}
+                className="w-full rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTrackModal(false)}
+                className="rounded-full border border-[#EFE6D8]/20 px-5 py-2.5 text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-full bg-[#C22F4A] px-6 py-2.5 text-xs font-bold uppercase text-[#F7F2EA]"
+              >
+                {saving ? 'Saving...' : 'Save Tracking'}
               </button>
             </div>
           </form>

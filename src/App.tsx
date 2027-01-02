@@ -9,6 +9,7 @@ import { HeroSection } from './components/HeroSection';
 import { WorksSection } from './components/WorksSection';
 import { PricingSection } from './components/PricingSection';
 import { ReviewsSection } from './components/ReviewsSection';
+import { TrackingSection } from './components/TrackingSection';
 import { Footer } from './components/Footer';
 import { AdminVault } from './components/AdminVault';
 import {
@@ -33,7 +34,7 @@ export function App() {
   const [reviews, setReviews] = useState<ReviewItem[]>(isFirebaseConfigured ? [] : SEED_REVIEWS);
 
   const [showVault, setShowVault] = useState<boolean>(isVaultPath);
-  const [activeSection, setActiveSection] = useState<'work' | 'pricing' | 'reviews'>('work');
+  const [activeSection, setActiveSection] = useState<'work' | 'pricing' | 'reviews' | 'tracking'>('work');
   const [preselectedService, setPreselectedService] = useState<ServiceCategory | null>(null);
   const [externalVideoTrigger, setExternalVideoTrigger] = useState<WorkItem | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -125,14 +126,27 @@ export function App() {
     if (showVault) return;
     const onScroll = () => {
       const y = window.scrollY + 260;
+      const trk = document.getElementById('tracking');
       const rev = document.getElementById('reviews');
       const pri = document.getElementById('pricing');
-      if (rev && y >= rev.offsetTop) setActiveSection('reviews');
+      if (trk && y >= trk.offsetTop) setActiveSection('tracking');
+      else if (rev && y >= rev.offsetTop) setActiveSection('reviews');
       else if (pri && y >= pri.offsetTop) setActiveSection('pricing');
       else setActiveSection('work');
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
+  }, [showVault]);
+
+  // Smooth jump straight to #tracking if visitor opens a shared tracking link (?track=...)
+  useEffect(() => {
+    if (showVault) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('track')) {
+      window.setTimeout(() => {
+        document.getElementById('tracking')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 350);
+    }
   }, [showVault]);
 
   const openVault = () => {
@@ -149,7 +163,7 @@ export function App() {
     window.scrollTo({ top: 0 });
   };
 
-  const scrollTo = (id: 'work' | 'pricing' | 'reviews' | 'contact') => {
+  const scrollTo = (id: 'work' | 'pricing' | 'reviews' | 'tracking' | 'contact') => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -204,6 +218,7 @@ export function App() {
               onNotify={notify}
             />
             <ReviewsSection config={config} reviews={reviews} onNotify={notify} />
+            <TrackingSection config={config} />
           </main>
           <Footer
             config={config}

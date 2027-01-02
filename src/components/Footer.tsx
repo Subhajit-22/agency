@@ -4,7 +4,7 @@ import type { SiteConfig } from '../types';
 
 interface FooterProps {
   config: SiteConfig;
-  onNavigate: (id: 'work' | 'pricing' | 'reviews' | 'contact') => void;
+  onNavigate: (id: 'work' | 'pricing' | 'reviews' | 'tracking' | 'contact') => void;
   onSecretVaultTrigger: () => void;
 }
 
@@ -72,6 +72,15 @@ export function Footer({ config, onNavigate, onSecretVaultTrigger }: FooterProps
                       className="transition hover:text-[#DE4A64]"
                     >
                       03 — Client Reviews
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('tracking')}
+                      className="transition hover:text-[#DE4A64]"
+                    >
+                      04 — Project Tracking
                     </button>
                   </li>
                 </ul>

@@ -93,6 +93,26 @@ rules_version = '2';
 //   - notes: string (optional, <= 2000 chars) - Internal admin notes
 //   - updatedAt: timestamp (optional) - Last update timestamp
 //
+// Collection: tracking
+// Document ID: trackingCode
+// Purpose: Privacy-first client project tracker. Anyone with the exact trackingCode can `get`
+//          their project document; `list`, `create`, `update`, and `delete` are admin-only.
+// Fields:
+//   - trackingCode: string (required, 4..40 chars) - Unique unguessable project lookup code
+//   - clientName: string (required, 2..100 chars) - Client display name
+//   - projectTitle: string (required, 2..140 chars) - Project title
+//   - service: string (required, 2..100 chars) - Service category (accessed as data['service'])
+//   - stageIndex: int (required, 0..5) - Current pipeline stage index
+//   - progress: int (required, 0..100) - Completion percentage
+//   - eta: string (required, 0..60 chars) - Estimated delivery date/window label
+//   - assignedLead: string (required, 0..80 chars) - Assigned team lead name
+//   - latestNote: string (required, 0..500 chars) - Latest status summary note
+//   - deliveryUrl: string (required, 0..1000 chars; '' or valid http(s) URL) - Delivery link
+//   - updates: list (required, max 40 items) - Chronological progress update entries
+//   - createdAt: timestamp (required, immutable on update) - Creation timestamp
+//   - updatedAt: timestamp (required) - Last update timestamp
+//   (Max 20 keys total per tracking document)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -412,6 +432,60 @@ service cloud.firestore {
         && isValidOptionalTimestamp(data, 'updatedAt');
     }
 
+    function trackingRequiredFields() {
+      return [
+        'trackingCode',
+        'clientName',
+        'projectTitle',
+        'service',
+        'stageIndex',
+        'progress',
+        'eta',
+        'assignedLead',
+        'latestNote',
+        'deliveryUrl',
+        'updates',
+        'updatedAt',
+        'createdAt'
+      ];
+    }
+
+    function isValidTrackingDoc(data) {
+      return data is map
+        && data.keys().size() <= 20
+        && hasRequiredFields(data, trackingRequiredFields())
+        && data.trackingCode is string
+        && data.trackingCode.size() >= 4
+        && data.trackingCode.size() <= 40
+        && data.clientName is string
+        && data.clientName.size() >= 2
+        && data.clientName.size() <= 100
+        && data.projectTitle is string
+        && data.projectTitle.size() >= 2
+        && data.projectTitle.size() <= 140
+        && data['service'] is string
+        && data['service'].size() >= 2
+        && data['service'].size() <= 100
+        && data.stageIndex is int
+        && data.stageIndex >= 0
+        && data.stageIndex <= 5
+        && data.progress is int
+        && data.progress >= 0
+        && data.progress <= 100
+        && data.eta is string
+        && data.eta.size() <= 60
+        && data.assignedLead is string
+        && data.assignedLead.size() <= 80
+        && data.latestNote is string
+        && data.latestNote.size() <= 500
+        && data.deliveryUrl is string
+        && data.deliveryUrl.size() <= 1000
+        && (data.deliveryUrl == '' || isValidUrl(data.deliveryUrl))
+        && isValidList(data.updates, 40)
+        && data.updatedAt is timestamp
+        && data.createdAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -463,6 +537,17 @@ service cloud.firestore {
       allow create: if isValidPublicInquiryCreate(request.resource.data);
       allow update: if isAdmin()
         && isValidAdminInquiryUpdate(request.resource.data)
+        && isCreatedAtImmutable();
+      allow delete: if isAdmin();
+    }
+
+    // Privacy-first client project tracker — exact-code get only; list/write are admin-only.
+    match /tracking/{trackingCode} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidTrackingDoc(request.resource.data);
+      allow update: if isAdmin()
+        && isValidTrackingDoc(request.resource.data)
         && isCreatedAtImmutable();
       allow delete: if isAdmin();
     }

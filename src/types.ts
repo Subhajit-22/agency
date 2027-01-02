@@ -124,3 +124,35 @@ export interface InquiryItem {
   status: 'new' | 'contacted' | 'booked' | 'archived';
   createdAt: string;
 }
+
+export const TRACKING_STAGES = [
+  'Booked & Briefed',
+  'Pre-Production',
+  'Shoot / Production',
+  'Editing & Color Grade',
+  'Review & Revisions',
+  'Final Delivery',
+] as const;
+
+export interface TrackingUpdateEntry {
+  stage: string;
+  note: string;
+  timestamp: string;
+  author?: string;
+}
+
+export interface TrackingItem {
+  trackingCode: string;
+  clientName: string;
+  projectTitle: string;
+  service: string;
+  stageIndex: number; // 0..5
+  progress: number; // 0..100
+  eta: string;
+  assignedLead: string;
+  latestNote: string;
+  deliveryUrl: string;
+  updates: TrackingUpdateEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
