@@ -115,7 +115,7 @@ export const SEED_SITE_CONFIG: SiteConfig = {
   ],
   stats: [
     { label: 'Projects Shipped', value: '140+' },
-    { label: 'Avg. Rating', value: '4.9/5' },
+    { label: 'Avg. Rating', value: '5.0/5' },
     { label: 'Express Reels', value: '48h' },
     { label: 'Core Disciplines', value: '06' },
   ],

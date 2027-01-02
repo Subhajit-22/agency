@@ -207,6 +207,7 @@ export function App() {
             <WorksSection
               config={config}
               works={works}
+              reviews={reviews}
               onBookService={handleBookService}
               externalVideoTrigger={externalVideoTrigger}
               onClearExternalVideo={() => setExternalVideoTrigger(null)}

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   ALL_SERVICE_CATEGORIES,
+  type ReviewItem,
   type ServiceCategory,
   type SiteConfig,
   type WorkItem,
@@ -32,6 +33,7 @@ function shuffleItems<T>(items: T[]): T[] {
 interface WorksSectionProps {
   config: SiteConfig;
   works: WorkItem[];
+  reviews: ReviewItem[];
   onBookService: (service: ServiceCategory) => void;
   externalVideoTrigger: WorkItem | null;
   onClearExternalVideo: () => void;
@@ -40,10 +42,24 @@ interface WorksSectionProps {
 export function WorksSection({
   config,
   works,
+  reviews,
   onBookService,
   externalVideoTrigger,
   onClearExternalVideo,
 }: WorksSectionProps) {
+  const liveRatingValue = useMemo(() => {
+    if (!reviews || reviews.length === 0) return '5.0/5';
+    const sum = reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0);
+    return `${(sum / reviews.length).toFixed(1)}/5`;
+  }, [reviews]);
+
+  const liveStats = useMemo(
+    () =>
+      config.stats.map((s) =>
+        /rating/i.test(s.label) ? { ...s, value: liveRatingValue } : s
+      ),
+    [config.stats, liveRatingValue]
+  );
   const [activeServiceIdx, setActiveServiceIdx] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | ServiceCategory>('ALL');
   const [lightboxWork, setLightboxWork] = useState<WorkItem | null>(null);
@@ -158,7 +174,7 @@ export function WorksSection({
 
           {/* Floating tactile stat blocks */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-5">
-            {config.stats.map((stat, idx) => (
+            {liveStats.map((stat, idx) => (
               <motion.div
                 key={stat.label}
                 initial={{ opacity: 0, y: 20 }}
