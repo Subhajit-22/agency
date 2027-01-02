@@ -57,6 +57,7 @@ import {
   updateReview,
 } from '../lib/store';
 import { compressImageFile } from '../lib/imageUtils';
+import { formatPriceDisplay } from '../lib/priceUtils';
 import {
   ALL_SERVICE_CATEGORIES,
   TRACKING_STAGES,
@@ -936,8 +937,7 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
                       <p className="mt-1 text-xs text-[#EFE6D8]/65">{t.tagline}</p>
                     </div>
                     <p className="font-display text-2xl font-extrabold">
-                      {config.currencySymbol}
-                      {Number(t.price).toLocaleString('en-IN')}
+                      {formatPriceDisplay(t.price, config.currencySymbol)}
                     </p>
                   </div>
                   <ul className="mt-4 space-y-1 text-xs text-[#EFE6D8]/80">
@@ -1798,12 +1798,18 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
                   className="rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2.5 text-sm"
                 />
                 <input
-                  type="number"
+                  type="text"
                   required
-                  placeholder="Price"
-                  value={tierForm.price}
-                  onChange={(e) => setTierForm({ ...tierForm, price: Number(e.target.value) })}
-                  className="rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2.5 text-sm"
+                  placeholder="Price (e.g. 4999 or 100-500)"
+                  value={String(tierForm.price)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTierForm({
+                      ...tierForm,
+                      price: /^\d+$/.test(val.trim()) ? Number(val.trim()) : val,
+                    });
+                  }}
+                  className="rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3 py-2.5 text-sm font-mono"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">

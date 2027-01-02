@@ -19,6 +19,7 @@ import {
   type SiteConfig,
 } from '../types';
 import { submitPublicInquiry } from '../lib/store';
+import { formatPriceDisplay, formatRangeTotal, parsePriceRange } from '../lib/priceUtils';
 
 interface PricingSectionProps {
   config: SiteConfig;
@@ -27,28 +28,23 @@ interface PricingSectionProps {
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
-function parseServicePrice(raw: string): number {
-  const digits = String(raw || '').replace(/[^\d]/g, '');
-  const parsed = Number.parseInt(digits, 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
-}
-
 export function PricingSection({
   config,
   tiers,
   preselectedService,
   onNotify,
 }: PricingSectionProps) {
-  // Dynamically synced with live config.services edited/added in Vault!
+  // Dynamically synced with live config.services edited/added in Vault (supports single prices & hyphen ranges like ₹100-500!)
   const estimatorItems = useMemo(
     () =>
       (config.services || []).map((srv) => ({
         id: srv.id,
         name: srv.title,
-        base: parseServicePrice(srv.startingPrice),
+        range: parsePriceRange(srv.startingPrice),
+        displayPrice: formatPriceDisplay(srv.startingPrice, config.currencySymbol),
         unit: srv.turnaround || srv.shortTag,
       })),
-    [config.services]
+    [config.services, config.currencySymbol]
   );
 
   const [selectedServices, setSelectedServices] = useState<string[]>(() =>
@@ -77,14 +73,19 @@ export function PricingSection({
     setService(preselectedService);
   }
 
-  const estimateTotal = useMemo(() => {
+  const estimateRange = useMemo(() => {
     return estimatorItems
       .filter((i) => selectedServices.includes(i.name))
-      .reduce((sum, i) => sum + i.base, 0);
+      .reduce(
+        (acc, i) => ({ min: acc.min + i.range.min, max: acc.max + i.range.max }),
+        { min: 0, max: 0 }
+      );
   }, [estimatorItems, selectedServices]);
 
-  const bundleDiscount = selectedServices.length >= 3 ? Math.round(estimateTotal * 0.1) : 0;
-  const finalEstimate = estimateTotal - bundleDiscount;
+  const hasDiscount = selectedServices.length >= 3;
+  const finalMin = hasDiscount ? Math.round(estimateRange.min * 0.9) : estimateRange.min;
+  const finalMax = hasDiscount ? Math.round(estimateRange.max * 0.9) : estimateRange.max;
+  const formattedEstimate = formatRangeTotal(finalMin, finalMax, config.currencySymbol);
 
   const toggleScope = (srv: string) => {
     setSelectedServices((prev) =>
@@ -95,18 +96,19 @@ export function PricingSection({
   const applyEstimateToForm = () => {
     if (selectedServices.length === 0) return;
     setService(selectedServices.join(' + '));
-    setBudget(`${config.currencySymbol}${finalEstimate.toLocaleString('en-IN')}`);
+    setBudget(formattedEstimate);
     setMessage(
       `Hi ${config.brandName} team! I'd like to book: ${selectedServices.join(
         ', '
-      )}. Estimated bundle: ${config.currencySymbol}${finalEstimate.toLocaleString('en-IN')}.`
+      )}. Estimated bundle: ${formattedEstimate}.`
     );
     document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   const handleSelectTier = (tier: PricingTier) => {
+    const label = formatPriceDisplay(tier.price, config.currencySymbol);
     setService(tier.name);
-    setBudget(`${config.currencySymbol}${tier.price.toLocaleString('en-IN')} (${tier.unit})`);
+    setBudget(`${label} (${tier.unit})`);
     setMessage(`Interested in the "${tier.name}" package (${tier.serviceCategory}).`);
     document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -240,9 +242,8 @@ export function PricingSection({
 
                 <div className="my-6 border-y border-current/15 py-5">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="font-display text-4xl font-extrabold tracking-tight">
-                      {config.currencySymbol}
-                      {Number(tier.price).toLocaleString('en-IN')}
+                    <span className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+                      {formatPriceDisplay(tier.price, config.currencySymbol)}
                     </span>
                   </div>
                   <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] opacity-75">
@@ -320,8 +321,7 @@ export function PricingSection({
                       <span>{selected ? '✓' : '+'}</span>
                       <span>{item.name}</span>
                       <span className="font-mono text-[10px] opacity-75">
-                        {config.currencySymbol}
-                        {item.base.toLocaleString('en-IN')}
+                        {item.displayPrice}
                       </span>
                     </button>
                   );
@@ -334,12 +334,11 @@ export function PricingSection({
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#EFE6D8]/55">
                   Estimated Project Total
                 </p>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="font-display text-4xl font-extrabold text-[#F7F2EA]">
-                    {config.currencySymbol}
-                    {finalEstimate.toLocaleString('en-IN')}
+                <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                  <span className="font-display text-3xl font-extrabold text-[#F7F2EA] sm:text-4xl">
+                    {formattedEstimate}
                   </span>
-                  {bundleDiscount > 0 && (
+                  {hasDiscount && (
                     <span className="rounded-full bg-[#C22F4A]/25 px-2 py-0.5 font-mono text-[10px] font-bold text-[#DE4A64]">
                       -10% SAVED
                     </span>

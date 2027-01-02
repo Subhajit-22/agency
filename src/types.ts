@@ -91,7 +91,7 @@ export interface PricingTier {
   id: string;
   name: string;
   tagline: string;
-  price: number;
+  price: number | string;
   unit: string;
   serviceCategory: string;
   features: string[];
