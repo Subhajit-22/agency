@@ -47,6 +47,7 @@ export function WorksSection({
   const [activeServiceIdx, setActiveServiceIdx] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | ServiceCategory>('ALL');
   const [lightboxWork, setLightboxWork] = useState<WorkItem | null>(null);
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
   const [showAllOverride, setShowAllOverride] = useState(false);
 
   const activeService = config.services[activeServiceIdx] || config.services[0];
@@ -117,13 +118,24 @@ export function WorksSection({
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const stepLightbox = (delta: number) => {
-    if (!lightboxWork || visibleWorks.length === 0) return;
-    const idx = visibleWorks.findIndex((w) => w.id === lightboxWork.id);
-    if (idx === -1) return;
-    const next = (idx + delta + visibleWorks.length) % visibleWorks.length;
-    setLightboxWork(visibleWorks[next]);
+  // Cycle continuously through ALL unique pictures & videos without stopping until closed
+  const lightboxPool = uniqueRandomizedWorks.length > 0 ? uniqueRandomizedWorks : works;
+
+  const stepLightbox = (delta: 1 | -1) => {
+    if (!lightboxWork || lightboxPool.length === 0) return;
+    setSlideDir(delta);
+    const idx = lightboxPool.findIndex((w) => w.id === lightboxWork.id);
+    const safeIdx = idx === -1 ? 0 : idx;
+    const next = (safeIdx + delta + lightboxPool.length) % lightboxPool.length;
+    setLightboxWork(lightboxPool[next]);
   };
+
+  const lightboxIndex = lightboxWork
+    ? Math.max(
+        0,
+        lightboxPool.findIndex((w) => w.id === lightboxWork.id)
+      )
+    : 0;
 
   const embedUrl = lightboxWork?.mediaType === 'video' ? getEmbedVideoUrl(lightboxWork.videoUrl) : null;
 
@@ -395,13 +407,7 @@ export function WorksSection({
                     <div
                       data-protect-media="true"
                       onContextMenu={(e) => e.preventDefault()}
-                      className={`relative overflow-hidden ${
-                        isWide
-                          ? 'aspect-[16/9]'
-                          : work.aspect === 'portrait'
-                            ? 'aspect-[4/5]'
-                            : 'aspect-[4/3]'
-                      }`}
+                      className="relative h-[320px] w-full overflow-hidden sm:h-[360px] lg:h-[380px]"
                     >
                       <img
                         src={work.imageUrl}
@@ -488,14 +494,13 @@ export function WorksSection({
         </div>
       </div>
 
-      {/* ─── FULL-SCREEN CINEMA LIGHTBOX (z-[95]: strictly above grain overlay, 100% pure crisp original) ─── */}
+      {/* ─── FULL-SCREEN CINEMA LIGHTBOX (loops seamlessly through ALL photos & videos until × is clicked) ─── */}
       <AnimatePresence>
         {lightboxWork && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setLightboxWork(null)}
             className="fixed inset-0 z-[95] flex items-center justify-center bg-[#090807]/96 p-4 sm:p-8"
           >
             <motion.div
@@ -503,113 +508,149 @@ export function WorksSection({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.3 }}
-              onClick={(e) => e.stopPropagation()}
               className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-[#EFE6D8]/20 bg-[#120F0E] text-[#F7F2EA] shadow-editorial-lg"
             >
-              <div className="pointer-events-none absolute left-4 top-4 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#EFE6D8]/20 bg-[#090807]/85 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#EFE6D8]">
-                <ShieldCheck className="h-3 w-3 text-[#DE4A64]" />
-                {lightboxWork.mediaType === 'video' ? 'Original Stream' : 'Protected Original HD'}
+              {/* Counter + Protected badge */}
+              <div className="pointer-events-none absolute left-4 top-4 z-30 flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EFE6D8]/20 bg-[#090807]/85 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#EFE6D8]">
+                  <ShieldCheck className="h-3 w-3 text-[#DE4A64]" />
+                  {lightboxWork.mediaType === 'video' ? 'Video Stream' : 'Original HD'}
+                </span>
+                <span className="rounded-full border border-[#DE4A64]/40 bg-[#C22F4A]/90 px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.14em] text-[#F7F2EA]">
+                  {String(lightboxIndex + 1).padStart(2, '0')} /{' '}
+                  {String(lightboxPool.length).padStart(2, '0')}
+                </span>
               </div>
 
+              {/* Close button (only exit control besides Escape) */}
               <button
                 type="button"
                 onClick={() => setLightboxWork(null)}
                 aria-label="Close lightbox"
-                className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A]/85 text-[#F7F2EA] transition hover:bg-[#C22F4A]"
+                className="absolute right-4 top-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A]/90 text-[#F7F2EA] transition hover:scale-105 hover:bg-[#C22F4A]"
               >
                 <X className="h-5 w-5" />
               </button>
 
-              <div className="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden bg-[#090807] sm:min-h-[440px]">
-                {lightboxWork.mediaType === 'video' && lightboxWork.videoUrl ? (
-                  isDirectVideoFile(lightboxWork.videoUrl) ? (
-                    <video
-                      src={lightboxWork.videoUrl}
-                      controls
-                      autoPlay
-                      className="max-h-[65vh] w-full object-contain"
-                    />
-                  ) : embedUrl ? (
-                    <iframe
-                      src={embedUrl}
-                      title={lightboxWork.title}
-                      allow="autoplay; fullscreen"
-                      className="aspect-video max-h-[65vh] w-full border-0"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-4 p-8 text-center">
-                      <img
-                        src={lightboxWork.imageUrl}
-                        alt={lightboxWork.title}
-                        className="max-h-[45vh] rounded-xl object-contain"
-                      />
-                      {/^https?:\/\//i.test(lightboxWork.videoUrl) && (
-                        <a
-                          href={lightboxWork.videoUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 rounded-full bg-[#C22F4A] px-6 py-3 text-xs font-bold uppercase tracking-[0.14em] text-[#F7F2EA]"
-                        >
-                          Open Video Link <ArrowUpRight className="h-4 w-4" />
-                        </a>
-                      )}
-                    </div>
-                  )
-                ) : (
-                  <div
-                    data-protect-media="true"
-                    onContextMenu={(e) => e.preventDefault()}
-                    className="relative flex h-[66vh] w-full items-center justify-center select-none"
+              <div className="relative flex h-[62vh] min-h-[280px] w-full items-center justify-center overflow-hidden bg-[#090807] sm:h-[66vh] sm:min-h-[420px]">
+                <AnimatePresence mode="wait" custom={slideDir}>
+                  <motion.div
+                    key={lightboxWork.id}
+                    custom={slideDir}
+                    initial={{ opacity: 0, x: slideDir * 64, scale: 0.97 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: -slideDir * 64, scale: 0.97 }}
+                    transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                    className="flex h-full w-full items-center justify-center"
                   >
-                    <img
-                      src={lightboxWork.imageUrl}
-                      alt={lightboxWork.title}
-                      draggable={false}
-                      className="max-h-[66vh] w-full object-contain"
-                    />
-                    {/* Invisible shield deters right-click save / drag-out downloads */}
-                    <div
-                      aria-hidden="true"
-                      onContextMenu={(e) => e.preventDefault()}
-                      className="absolute inset-0 z-10"
-                    />
-                  </div>
-                )}
+                    {lightboxWork.mediaType === 'video' && lightboxWork.videoUrl ? (
+                      isDirectVideoFile(lightboxWork.videoUrl) ? (
+                        <video
+                          src={lightboxWork.videoUrl}
+                          controls
+                          autoPlay
+                          className="max-h-full w-full object-contain"
+                        />
+                      ) : embedUrl ? (
+                        <iframe
+                          src={embedUrl}
+                          title={lightboxWork.title}
+                          allow="autoplay; fullscreen"
+                          className="aspect-video max-h-full w-full max-w-[92%] border-0 rounded-xl"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-4 p-8 text-center">
+                          <img
+                            src={lightboxWork.imageUrl}
+                            alt={lightboxWork.title}
+                            draggable={false}
+                            className="max-h-[45vh] rounded-xl object-contain"
+                          />
+                          {/^https?:\/\//i.test(lightboxWork.videoUrl) && (
+                            <a
+                              href={lightboxWork.videoUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-2 rounded-full bg-[#C22F4A] px-6 py-3 text-xs font-bold uppercase tracking-[0.14em] text-[#F7F2EA]"
+                            >
+                              Open Video Link <ArrowUpRight className="h-4 w-4" />
+                            </a>
+                          )}
+                        </div>
+                      )
+                    ) : (
+                      <div
+                        data-protect-media="true"
+                        onContextMenu={(e) => e.preventDefault()}
+                        className="relative flex h-full w-full items-center justify-center select-none px-14 py-2 sm:px-20"
+                      >
+                        <img
+                          src={lightboxWork.imageUrl}
+                          alt={lightboxWork.title}
+                          draggable={false}
+                          className="max-h-full max-w-full rounded-xl object-contain"
+                        />
+                        {/* Invisible shield deters right-click save / drag-out downloads */}
+                        <div
+                          aria-hidden="true"
+                          onContextMenu={(e) => e.preventDefault()}
+                          className="absolute inset-0 z-10"
+                        />
+                      </div>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
 
-                {visibleWorks.length > 1 && (
+                {/* Prev / Next arrows sit strictly ABOVE protective shield (z-30) */}
+                {lightboxPool.length > 1 && (
                   <>
                     <button
                       type="button"
-                      onClick={() => stepLightbox(-1)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        stepLightbox(-1);
+                      }}
                       aria-label="Previous work"
-                      className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#EFE6D8]/20 bg-[#0D0B0A]/75 text-[#F7F2EA] transition hover:bg-[#C22F4A]"
+                      className="absolute left-3 top-1/2 z-30 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A]/85 text-[#F7F2EA] shadow-editorial transition hover:scale-110 hover:border-[#DE4A64] hover:bg-[#C22F4A] sm:left-4"
                     >
-                      <ArrowLeft className="h-4 w-4" />
+                      <ArrowLeft className="h-5 w-5" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => stepLightbox(1)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        stepLightbox(1);
+                      }}
                       aria-label="Next work"
-                      className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#EFE6D8]/20 bg-[#0D0B0A]/75 text-[#F7F2EA] transition hover:bg-[#C22F4A]"
+                      className="absolute right-3 top-1/2 z-30 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A]/85 text-[#F7F2EA] shadow-editorial transition hover:scale-110 hover:border-[#DE4A64] hover:bg-[#C22F4A] sm:right-4"
                     >
-                      <ArrowRight className="h-4 w-4" />
+                      <ArrowRight className="h-5 w-5" />
                     </button>
                   </>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#EFE6D8]/12 p-5 sm:p-7">
-                <div>
-                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#DE4A64]">
-                    {lightboxWork.category} · {lightboxWork.location} · {lightboxWork.year}
-                  </span>
-                  <h4 className="mt-1 font-display text-2xl font-extrabold tracking-tight">
-                    {lightboxWork.title}
-                  </h4>
-                  <p className="mt-1 max-w-2xl text-sm text-[#EFE6D8]/75">
-                    {lightboxWork.description}
-                  </p>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#EFE6D8]/12 p-5 sm:p-6">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={`cap-${lightboxWork.id}`}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.22 }}
+                    className="min-w-0 flex-1"
+                  >
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#DE4A64]">
+                      {lightboxWork.category} · {lightboxWork.location} · {lightboxWork.year}
+                    </span>
+                    <h4 className="mt-1 font-display text-2xl font-extrabold tracking-tight">
+                      {lightboxWork.title}
+                    </h4>
+                    <p className="mt-1 max-w-2xl text-sm text-[#EFE6D8]/75">
+                      {lightboxWork.description}
+                    </p>
+                  </motion.div>
+                </AnimatePresence>
                 <button
                   type="button"
                   onClick={() => {
