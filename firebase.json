@@ -1,5 +1,17 @@
 {
   "firestore": {
     "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "VYSHUAL",
+        "supportEmail": "vyshual.service@gmail.com",
+        "authorizedRedirectUris": [
+          "https://vyshual-4e79f.firebaseapp.com/__/auth/handler",
+          "https://vyshual.vercel.app"
+        ]
+      }
+    }
   }
 }
