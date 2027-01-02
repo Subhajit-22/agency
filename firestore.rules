@@ -107,20 +107,19 @@ service cloud.firestore {
     }
 
     // Master Admin Access (5 whitelisted verified Gmail addresses).
-    // Replace admin2..admin5 with the remaining real Gmail addresses before deploying,
-    // or migrate to Firebase Auth custom claims (e.g., request.auth.token.admin == true)
-    // managed via the Firebase Admin SDK.
+    // Consider migrating to Firebase Auth custom claims (e.g., request.auth.token.admin == true)
+    // managed via the Firebase Admin SDK for production lifecycle management.
     function isAdmin() {
       return isAuthenticated()
         && request.auth.token.email_verified == true
         && ('email' in request.auth.token)
         && request.auth.token.email is string
         && request.auth.token.email.lower() in [
-          'subhajitmandal497@gmail.com', // Admin 1 (Owner)
-          'vyshual.service@gmail.com',   // Admin 2
-          'admin3@gmail.com',            // Admin 3 (Placeholder — replace)
-          'admin4@gmail.com',            // Admin 4 (Placeholder — replace)
-          'admin5@gmail.com'             // Admin 5 (Placeholder — replace)
+          'subhajitmandal497@gmail.com',     // Admin 1 (Owner)
+          'vyshual.service@gmail.com',       // Admin 2
+          'kreativarijit@gmail.com',         // Admin 3
+          'seetangshunaha77@gmail.com',      // Admin 4
+          'contact.saptarshinaskar@gmail.com' // Admin 5
         ];
     }
 

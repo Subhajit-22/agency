@@ -36,7 +36,7 @@ export { app, auth, db, googleProvider };
 /** Default 5-slot Gmail whitelist. Mirror these exact emails in firestore.rules! */
 export const DEFAULT_ADMIN_EMAILS: string[] = (
   import.meta.env.VITE_ADMIN_EMAILS ||
-  'subhajitmandal497@gmail.com,admin2@gmail.com,admin3@gmail.com,admin4@gmail.com,admin5@gmail.com'
+  'subhajitmandal497@gmail.com,vyshual.service@gmail.com,kreativarijit@gmail.com,seetangshunaha77@gmail.com,contact.saptarshinaskar@gmail.com'
 )
   .split(',')
   .map((e: string) => e.trim().toLowerCase())
