@@ -317,9 +317,9 @@ service cloud.firestore {
         && data.authorName.size() <= 80
         && data.role is string
         && data.role.size() <= 80
-        && data.service is string
-        && data.service.trim().size() >= 2
-        && data.service.size() <= 60
+        && data['service'] is string
+        && data['service'].trim().size() >= 2
+        && data['service'].size() <= 60
         && data.rating is int
         && data.rating >= 1
         && data.rating <= 5
@@ -382,9 +382,9 @@ service cloud.firestore {
         && isValidEmail(data.email)
         && data.phone is string
         && data.phone.size() <= 30
-        && data.service is string
-        && data.service.trim().size() >= 2
-        && data.service.size() <= 80
+        && data['service'] is string
+        && data['service'].trim().size() >= 2
+        && data['service'].size() <= 80
         && data.budget is string
         && data.budget.size() <= 60
         && data.message is string
