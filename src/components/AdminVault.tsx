@@ -301,8 +301,9 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
       await seedFirestoreFromCurrentData();
       onNotify('Starter works, pricing & reviews seeded into Firestore!', 'success');
     } catch (err) {
-      console.error(err);
-      onNotify('Seeding failed. Verify Firestore rules are deployed.', 'error');
+      console.error('Seed error:', err);
+      const detail = err instanceof Error ? err.message : 'Unknown error';
+      onNotify(`Seeding failed: ${detail}`, 'error');
     } finally {
       setSaving(false);
     }

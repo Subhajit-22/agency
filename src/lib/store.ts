@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   orderBy,
   query,
@@ -305,13 +306,16 @@ export async function saveWork(work: Omit<WorkItem, 'id'>, existingId?: string):
   }
 
   if (existingId) {
+    // Strip createdAt / updatedAt strings so Firestore rules preserve original immutable timestamp
+    const { createdAt: _c, updatedAt: _u, ...cleanWork } = work as WorkItem & { updatedAt?: unknown };
     await updateDoc(doc(db, 'works', existingId), {
-      ...work,
+      ...cleanWork,
       updatedAt: serverTimestamp(),
     });
   } else {
+    const { createdAt: _c, updatedAt: _u, ...cleanWork } = work as WorkItem & { updatedAt?: unknown };
     await addDoc(collection(db, 'works'), {
-      ...work,
+      ...cleanWork,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -484,7 +488,8 @@ export async function removeInquiry(id: string): Promise<void> {
   await deleteDoc(doc(db, 'inquiries', id));
 }
 
-/** One-click seed into an empty Firestore project from inside Admin Vault */
+/** One-click idempotent seed/sync into Firestore from inside Admin Vault.
+ *  Preserves existing immutable `createdAt` timestamps so re-seeding never fails rules! */
 export async function seedFirestoreFromCurrentData(): Promise<void> {
   if (!isFirebaseConfigured || !db) return;
   const { allowedAdminEmails: _privateEmails, ...publicConfig } = SEED_SITE_CONFIG;
@@ -494,10 +499,14 @@ export async function seedFirestoreFromCurrentData(): Promise<void> {
     updatedAt: serverTimestamp(),
   });
   for (const w of SEED_WORKS) {
-    const { id, ...rest } = w;
-    await setDoc(doc(db, 'works', id), {
+    const { id, createdAt: _c, ...rest } = w;
+    const ref = doc(db, 'works', id);
+    const existing = await getDoc(ref);
+    await setDoc(ref, {
       ...rest,
-      createdAt: serverTimestamp(),
+      createdAt: existing.exists() && existing.data().createdAt
+        ? existing.data().createdAt
+        : serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   }
@@ -506,10 +515,14 @@ export async function seedFirestoreFromCurrentData(): Promise<void> {
     await setDoc(doc(db, 'pricing', id), rest);
   }
   for (const r of SEED_REVIEWS) {
-    const { id, createdAt, ...rest } = r;
-    await setDoc(doc(db, 'reviews', id), {
+    const { id, createdAt: _c, ...rest } = r;
+    const ref = doc(db, 'reviews', id);
+    const existing = await getDoc(ref);
+    await setDoc(ref, {
       ...rest,
-      createdAt: serverTimestamp(),
+      createdAt: existing.exists() && existing.data().createdAt
+        ? existing.data().createdAt
+        : serverTimestamp(),
     });
   }
 }
