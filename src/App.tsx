@@ -58,8 +58,29 @@ export function App() {
 
   // Dynamic page title sync
   useEffect(() => {
-    document.title = `${config.brandName}${config.brandSuffix} Studio — ${config.tagline}`;
+    document.title = `${config.brandName}${config.brandSuffix} — ${config.tagline}`;
   }, [config.brandName, config.brandSuffix, config.tagline]);
+
+  // Global deterrent against right-click / drag-saving images
+  useEffect(() => {
+    const blockImgContext = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.tagName === 'IMG' || target.closest('[data-protect-media="true"]')) {
+        e.preventDefault();
+      }
+    };
+    const blockImgDrag = (e: DragEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.tagName === 'IMG') e.preventDefault();
+    };
+    document.addEventListener('contextmenu', blockImgContext);
+    document.addEventListener('dragstart', blockImgDrag);
+    return () => {
+      document.removeEventListener('contextmenu', blockImgContext);
+      document.removeEventListener('dragstart', blockImgDrag);
+    };
+  }, []);
 
   // Lenis buttery smooth scrolling on public site
   useEffect(() => {

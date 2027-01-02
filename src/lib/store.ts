@@ -27,11 +27,11 @@ import type {
 } from '../types';
 
 const KEYS = {
-  config: 'kora_agency_config_v1',
-  works: 'kora_agency_works_v1',
-  pricing: 'kora_agency_pricing_v1',
-  reviews: 'kora_agency_reviews_v1',
-  inquiries: 'kora_agency_inquiries_v1',
+  config: 'vyshual_agency_config_v2',
+  works: 'vyshual_agency_works_v2',
+  pricing: 'vyshual_agency_pricing_v2',
+  reviews: 'vyshual_agency_reviews_v2',
+  inquiries: 'vyshual_agency_inquiries_v2',
 };
 
 const localListeners = new Set<() => void>();

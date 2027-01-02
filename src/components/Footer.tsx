@@ -146,27 +146,35 @@ export function Footer({ config, onNavigate, onSecretVaultTrigger }: FooterProps
               </div>
             </a>
 
-            <a
-              href={`tel:${config.contact.phone.replace(/\s+/g, '')}`}
-              className="group flex items-center gap-3 rounded-xl px-4 py-3 transition hover:bg-[#C22F4A]/15"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A] text-[#EFE6D8] transition-colors group-hover:border-[#C22F4A] group-hover:bg-[#C22F4A] group-hover:text-[#F7F2EA]">
+            <div className="flex items-start gap-3 rounded-xl px-4 py-3 sm:items-center">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#EFE6D8]/25 bg-[#0D0B0A] text-[#EFE6D8]">
                 <Phone className="h-4 w-4" />
               </span>
               <div className="min-w-0">
                 <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#DE4A64]">
                   Contact · {config.contact.location}
                 </p>
-                <p className="truncate text-sm font-semibold text-[#F7F2EA]">
-                  {config.contact.phone}
-                </p>
+                <div className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-xs font-semibold text-[#F7F2EA]">
+                  {(config.contact.phones && config.contact.phones.length > 0
+                    ? config.contact.phones
+                    : [config.contact.phone]
+                  ).map((num) => (
+                    <a
+                      key={num}
+                      href={`tel:${num.replace(/\s+/g, '')}`}
+                      className="whitespace-nowrap font-mono transition hover:text-[#DE4A64]"
+                    >
+                      {num}
+                    </a>
+                  ))}
+                </div>
               </div>
-            </a>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-6 font-mono text-[10px] uppercase tracking-[0.16em] text-[#EFE6D8]/45">
             <span>
-              © {new Date().getFullYear()} {config.brandName} Studio. All rights reserved.
+              © {new Date().getFullYear()} {config.brandName}. All rights reserved.
             </span>
             <span
               onClick={handleDiscreetTap}

@@ -43,6 +43,15 @@
     background-color: #c22f4a;
     color: #f7f2ea;
   }
+
+  /* Deter image downloading / dragging / mobile long-press save */
+  img {
+    -webkit-user-drag: none;
+    user-drag: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 
 /* Tactile analog grain texture — stays strictly behind photos/modals so opened images are 100% crisp */

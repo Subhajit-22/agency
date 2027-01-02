@@ -37,6 +37,7 @@ export interface StudioStat {
 export interface ContactInfo {
   email: string;
   phone: string;
+  phones: string[];
   whatsapp: string;
   instagram: string;
   location: string;

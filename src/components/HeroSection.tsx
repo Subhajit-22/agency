@@ -147,6 +147,8 @@ export function HeroSection({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ duration: 0.9, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
               onClick={onOpenShowreel}
+              onContextMenu={(e) => e.preventDefault()}
+              data-protect-media="true"
               data-cursor="REEL"
               className="group relative aspect-[3/4] overflow-hidden rounded-[2rem] border-2 border-[#0D0B0A] bg-[#0D0B0A] shadow-editorial-lg"
             >
@@ -187,13 +189,21 @@ export function HeroSection({
               initial={{ opacity: 0, x: -24, y: 20 }}
               animate={{ opacity: 1, x: 0, y: 0 }}
               transition={{ duration: 0.9, delay: 0.34, ease: [0.22, 1, 0.36, 1] }}
+              onContextMenu={(e) => e.preventDefault()}
+              data-protect-media="true"
               className="absolute -bottom-6 -left-6 hidden w-48 overflow-hidden rounded-2xl border-2 border-[#0D0B0A] bg-[#0D0B0A] p-1.5 shadow-brutal-rose sm:block lg:-left-12 lg:w-56"
             >
-              <div className="aspect-[16/11] overflow-hidden rounded-xl">
+              <div className="relative aspect-[16/11] overflow-hidden rounded-xl">
                 <img
                   src={config.heroSecondaryImage}
                   alt="Street photography highlight"
+                  draggable={false}
                   className="h-full w-full object-cover"
+                />
+                <div
+                  aria-hidden="true"
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="absolute inset-0 z-10"
                 />
               </div>
               <div className="flex items-center justify-between px-2 pb-1 pt-2 font-mono text-[9px] uppercase tracking-[0.14em] text-[#EFE6D8]">

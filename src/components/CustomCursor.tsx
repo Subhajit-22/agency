@@ -48,7 +48,7 @@ export function CustomCursor() {
 
   if (!enabled) return null;
 
-  const isLensTarget = label === 'VIEW' || label === 'REEL';
+  const isLensTarget = label === 'REEL';
 
   return (
     <motion.div

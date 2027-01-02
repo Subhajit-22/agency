@@ -969,6 +969,30 @@ export function AdminVault({ config, pricing, onClose, onNotify }: AdminVaultPro
               </div>
               <label className="mt-4 block">
                 <span className="mb-1 block font-mono text-[10px] uppercase tracking-[0.14em] text-[#EFE6D8]/60">
+                  All Contact Numbers (one per line, include +91)
+                </span>
+                <textarea
+                  rows={4}
+                  value={(draftConfig.contact.phones || [draftConfig.contact.phone]).join('\n')}
+                  onChange={(e) => {
+                    const list = e.target.value
+                      .split('\n')
+                      .map((p) => p.trim())
+                      .filter(Boolean);
+                    setDraftConfig({
+                      ...draftConfig,
+                      contact: {
+                        ...draftConfig.contact,
+                        phones: list,
+                        phone: list[0] || draftConfig.contact.phone,
+                      },
+                    });
+                  }}
+                  className="w-full rounded-xl border border-[#EFE6D8]/15 bg-[#0D0B0A] px-3.5 py-2.5 font-mono text-xs outline-none focus:border-[#C22F4A]"
+                />
+              </label>
+              <label className="mt-4 block">
+                <span className="mb-1 block font-mono text-[10px] uppercase tracking-[0.14em] text-[#EFE6D8]/60">
                   Booking Response Note
                 </span>
                 <input

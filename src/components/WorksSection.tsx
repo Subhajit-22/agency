@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -8,7 +8,7 @@ import {
   Film,
   MapPin,
   Play,
-  Sparkles,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
@@ -18,7 +18,16 @@ import {
   type WorkItem,
 } from '../types';
 import { getEmbedVideoUrl, isDirectVideoFile } from '../lib/imageUtils';
-import { CrystalRevealImage } from './CrystalRevealImage';
+
+/** Fisher-Yates shuffle returning a new array with zero duplicates */
+function shuffleItems<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 interface WorksSectionProps {
   config: SiteConfig;
@@ -42,23 +51,52 @@ export function WorksSection({
 
   const activeService = config.services[activeServiceIdx] || config.services[0];
 
+  // Maintain a stable per-session random order so every unique photo appears once with zero repeats
+  const shuffleOrderRef = useRef<Map<string, number>>(new Map());
+  const uniqueRandomizedWorks = useMemo(() => {
+    const seenUrls = new Set<string>();
+    const deduped: WorkItem[] = [];
+    for (const w of works) {
+      const key = `${w.mediaType}:${w.imageUrl}`;
+      if (w.mediaType === 'image' && seenUrls.has(w.imageUrl)) continue;
+      if (seenUrls.has(key)) continue;
+      seenUrls.add(w.imageUrl);
+      seenUrls.add(key);
+      deduped.push(w);
+    }
+
+    // Assign random rank once per id per visit so updates don't cause jarring re-shuffles
+    const missing = deduped.filter((w) => !shuffleOrderRef.current.has(w.id));
+    if (missing.length > 0) {
+      const shuffled = shuffleItems(missing);
+      shuffled.forEach((w) => {
+        shuffleOrderRef.current.set(w.id, Math.random());
+      });
+    }
+
+    return [...deduped].sort(
+      (a, b) =>
+        (shuffleOrderRef.current.get(a.id) ?? 0) - (shuffleOrderRef.current.get(b.id) ?? 0)
+    );
+  }, [works]);
+
   const visibleWorks = useMemo(() => {
     const filtered =
       selectedCategory === 'ALL'
-        ? works
-        : works.filter((w) => w.category === selectedCategory);
+        ? uniqueRandomizedWorks
+        : uniqueRandomizedWorks.filter((w) => w.category === selectedCategory);
     if (showAllOverride || selectedCategory !== 'ALL') {
       return filtered;
     }
     return filtered.slice(0, Math.max(1, config.maxWorksDisplayed));
-  }, [works, selectedCategory, showAllOverride, config.maxWorksDisplayed]);
+  }, [uniqueRandomizedWorks, selectedCategory, showAllOverride, config.maxWorksDisplayed]);
 
   const totalMatches = useMemo(
     () =>
       selectedCategory === 'ALL'
-        ? works.length
-        : works.filter((w) => w.category === selectedCategory).length,
-    [works, selectedCategory]
+        ? uniqueRandomizedWorks.length
+        : uniqueRandomizedWorks.filter((w) => w.category === selectedCategory).length,
+    [uniqueRandomizedWorks, selectedCategory]
   );
 
   useEffect(() => {
@@ -211,15 +249,25 @@ export function WorksSection({
                   transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                   className="grid h-full grid-cols-1 overflow-hidden rounded-[2rem] border-2 border-[#0D0B0A] bg-[#0D0B0A] text-[#F7F2EA] shadow-editorial-lg sm:grid-cols-12"
                 >
-                  <div className="relative aspect-[4/3] overflow-hidden sm:col-span-5 sm:aspect-auto">
-                    <CrystalRevealImage
+                  <div
+                    data-protect-media="true"
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="relative aspect-[4/3] overflow-hidden sm:col-span-5 sm:aspect-auto"
+                  >
+                    <img
                       src={activeService.sampleImage}
                       alt={activeService.title}
-                      lensRadius={145}
-                      restFilterClass="saturate-[0.4] brightness-[0.86]"
+                      draggable={false}
+                      className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
                     />
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0B0A]/80 via-transparent to-transparent sm:bg-gradient-to-r sm:from-transparent sm:to-[#0D0B0A]/50" />
-                    <div className="pointer-events-none absolute bottom-4 left-4 rounded-xl border border-[#F7F2EA]/20 bg-[#0D0B0A]/75 px-3 py-2 backdrop-blur-md">
+                    {/* Invisible shield blocks save-as / drag-saving */}
+                    <div
+                      aria-hidden="true"
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="absolute inset-0 z-10"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0B0A]/65 via-transparent to-transparent sm:bg-gradient-to-r sm:from-transparent sm:to-[#0D0B0A]/40" />
+                    <div className="pointer-events-none absolute bottom-4 left-4 z-20 rounded-xl border border-[#F7F2EA]/20 bg-[#0D0B0A]/75 px-3 py-2 backdrop-blur-md">
                       <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#DE4A64]">
                         {activeService.metricLabel}
                       </p>
@@ -345,6 +393,8 @@ export function WorksSection({
                     }`}
                   >
                     <div
+                      data-protect-media="true"
+                      onContextMenu={(e) => e.preventDefault()}
                       className={`relative overflow-hidden ${
                         isWide
                           ? 'aspect-[16/9]'
@@ -353,17 +403,23 @@ export function WorksSection({
                             : 'aspect-[4/3]'
                       }`}
                     >
-                      <CrystalRevealImage
+                      <img
                         src={work.imageUrl}
                         alt={work.title}
                         loading="lazy"
-                        lensRadius={160}
-                        restFilterClass="saturate-[0.38] contrast-[0.97] brightness-[0.84]"
+                        draggable={false}
+                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                       />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0B0A]/82 via-transparent to-transparent transition-opacity duration-300 group-hover:from-[#0D0B0A]/70" />
+                      {/* Transparent shield prevents right-click Save Image / drag download */}
+                      <div
+                        aria-hidden="true"
+                        onContextMenu={(e) => e.preventDefault()}
+                        className="absolute inset-0 z-10"
+                      />
+                      <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#0D0B0A]/78 via-transparent to-transparent" />
 
                       {/* Category pill */}
-                      <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2">
+                      <div className="pointer-events-none absolute left-4 top-4 z-20 flex items-center gap-2">
                         <span className="rounded-full border border-[#F7F2EA]/20 bg-[#0D0B0A]/70 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#EFE6D8] backdrop-blur-md">
                           {work.category}
                         </span>
@@ -375,7 +431,7 @@ export function WorksSection({
                       </div>
 
                       {work.mediaType === 'video' && (
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
                           <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#F7F2EA]/60 bg-[#C22F4A]/90 text-[#F7F2EA] shadow-rose-glow transition-transform duration-300 group-hover:scale-110">
                             <Play className="ml-1 h-6 w-6 fill-current" />
                           </span>
@@ -383,7 +439,7 @@ export function WorksSection({
                       )}
 
                       {/* Hover caption overlay */}
-                      <div className="pointer-events-none absolute bottom-0 left-0 right-0 p-5 sm:p-6">
+                      <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 p-5 sm:p-6">
                         <div className="flex items-end justify-between gap-4">
                           <div>
                             <h4 className="font-display text-xl font-bold leading-tight tracking-tight text-[#F7F2EA] sm:text-2xl">
@@ -416,7 +472,7 @@ export function WorksSection({
           </motion.div>
 
           {/* Show More toggle if total exceeds admin display count */}
-          {selectedCategory === 'ALL' && works.length > config.maxWorksDisplayed && (
+          {selectedCategory === 'ALL' && uniqueRandomizedWorks.length > config.maxWorksDisplayed && (
             <div className="mt-12 text-center">
               <button
                 type="button"
@@ -425,7 +481,7 @@ export function WorksSection({
               >
                 {showAllOverride
                   ? 'Show Featured Selection'
-                  : `View Full Archive (${works.length} Works)`}
+                  : `View Full Archive (${uniqueRandomizedWorks.length} Unique Works)`}
               </button>
             </div>
           )}
@@ -451,8 +507,8 @@ export function WorksSection({
               className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[2rem] border border-[#EFE6D8]/20 bg-[#120F0E] text-[#F7F2EA] shadow-editorial-lg"
             >
               <div className="pointer-events-none absolute left-4 top-4 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#EFE6D8]/20 bg-[#090807]/85 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#EFE6D8]">
-                <Sparkles className="h-3 w-3 text-[#DE4A64]" />
-                {lightboxWork.mediaType === 'video' ? 'Original Stream' : 'Hover for Full HD Detail'}
+                <ShieldCheck className="h-3 w-3 text-[#DE4A64]" />
+                {lightboxWork.mediaType === 'video' ? 'Original Stream' : 'Protected Original HD'}
               </div>
 
               <button
@@ -498,15 +554,22 @@ export function WorksSection({
                     </div>
                   )
                 ) : (
-                  <div className="h-[66vh] w-full">
-                    <CrystalRevealImage
+                  <div
+                    data-protect-media="true"
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="relative flex h-[66vh] w-full items-center justify-center select-none"
+                  >
+                    <img
                       src={lightboxWork.imageUrl}
                       alt={lightboxWork.title}
-                      loading="eager"
-                      lensRadius={215}
-                      objectFit="contain"
-                      zoomOnHover={false}
-                      restFilterClass="saturate-[0.42] brightness-[0.78] contrast-[0.98]"
+                      draggable={false}
+                      className="max-h-[66vh] w-full object-contain"
+                    />
+                    {/* Invisible shield deters right-click save / drag-out downloads */}
+                    <div
+                      aria-hidden="true"
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="absolute inset-0 z-10"
                     />
                   </div>
                 )}

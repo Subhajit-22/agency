@@ -102,15 +102,53 @@ export function PricingSection({
     }
     setSubmitting(true);
     try {
+      // 1. Save to Firestore / Admin Vault private inquiries inbox
       await submitPublicInquiry({ name, email, phone, service, budget, message });
+
+      // 2. Dispatch project brief directly to agency Gmail (vyshual.service@gmail.com)
+      const recipientEmail = config.contact.email || 'vyshual.service@gmail.com';
+      let emailDelivered = false;
+      try {
+        const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(recipientEmail)}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            name: name.trim(),
+            email: email.trim(),
+            phone: phone.trim() || 'Not provided',
+            service,
+            budget,
+            message: message.trim(),
+            _subject: `New ${config.brandName} Project Brief — ${service} (${name.trim()})`,
+            _template: 'table',
+            _captcha: 'false',
+            _replyto: email.trim(),
+          }),
+        });
+        emailDelivered = res.ok;
+      } catch (mailErr) {
+        console.warn('Direct email dispatch fallback:', mailErr);
+      }
+
       setName('');
       setEmail('');
       setPhone('');
       setMessage('');
-      onNotify('Inquiry sent! Our studio will respond shortly.', 'success');
+      onNotify(
+        emailDelivered
+          ? `Brief sent directly to ${recipientEmail}! We'll reply shortly.`
+          : `Brief saved! For instant response, email ${recipientEmail} or call us directly.`,
+        'success'
+      );
     } catch (err) {
       console.error(err);
-      onNotify('Could not send inquiry. Please email or WhatsApp us directly.', 'error');
+      onNotify(
+        `Could not send inquiry. Please email ${config.contact.email} or call us directly.`,
+        'error'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -349,23 +387,33 @@ export function PricingSection({
                 <ArrowUpRight className="h-4 w-4 text-[#EFE6D8]/40 group-hover:text-[#DE4A64]" />
               </a>
 
-              <a
-                href={`tel:${config.contact.phone.replace(/\s+/g, '')}`}
-                className="group flex items-center justify-between rounded-2xl border border-[#EFE6D8]/15 bg-[#161211] p-4 transition hover:border-[#C22F4A]"
-              >
+              <div className="rounded-2xl border border-[#EFE6D8]/15 bg-[#161211] p-4">
                 <div className="flex items-center gap-3.5">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#C22F4A]/20 text-[#DE4A64] group-hover:bg-[#C22F4A] group-hover:text-[#F7F2EA]">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#C22F4A]/20 text-[#DE4A64]">
                     <Phone className="h-5 w-5" />
                   </span>
                   <div>
                     <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#EFE6D8]/55">
-                      Call Direct
+                      Call Direct ({(config.contact.phones?.length ? config.contact.phones : [config.contact.phone]).length} Lines)
                     </p>
-                    <p className="font-medium text-[#F7F2EA]">{config.contact.phone}</p>
+                    <p className="text-xs text-[#EFE6D8]/70">Tap any number to call instantly</p>
                   </div>
                 </div>
-                <ArrowUpRight className="h-4 w-4 text-[#EFE6D8]/40 group-hover:text-[#DE4A64]" />
-              </a>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {(config.contact.phones && config.contact.phones.length > 0
+                    ? config.contact.phones
+                    : [config.contact.phone]
+                  ).map((num) => (
+                    <a
+                      key={num}
+                      href={`tel:${num.replace(/\s+/g, '')}`}
+                      className="rounded-full border border-[#EFE6D8]/18 bg-[#0D0B0A] px-3 py-1.5 font-mono text-xs font-medium text-[#F7F2EA] transition hover:border-[#C22F4A] hover:bg-[#C22F4A]"
+                    >
+                      {num}
+                    </a>
+                  ))}
+                </div>
+              </div>
 
               <a
                 href={`https://wa.me/${cleanWa}`}

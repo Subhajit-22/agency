@@ -1,4 +1,4 @@
-# Agency Portfolio & Master CMS (`agency`)
+# VYSHUAL — Creative Agency Portfolio & Master CMS
 
 An interactive, editorial creative-agency website built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + Framer Motion + Lenis + Firebase**. Styled in a tactile **beige, rose red, and obsidian black** palette with grain texture, deep studio shadows, magnetic cursor interactions, and smooth scroll-linked motion.
 
@@ -62,7 +62,7 @@ npm run build
 ```
 
 ## Deploy to Vercel
-1. Push this repo to GitHub (`agency`).
+1. Push this repo to GitHub (`VYSHUAL`).
 2. Import it in Vercel — framework preset is **Vite** (`vercel.json` handles SPA rewrites for `/vault` and immutable caching for `/media/*`).
 3. Add the `VITE_FIREBASE_*` and `VITE_ADMIN_EMAILS` environment variables in Vercel Project Settings and redeploy.
 4. Add your `*.vercel.app` (and custom domain) to Firebase Authentication → Authorized domains.

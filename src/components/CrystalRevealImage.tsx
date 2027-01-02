@@ -72,10 +72,12 @@ export function CrystalRevealImage({
   return (
     <div
       ref={containerRef}
+      data-protect-media="true"
       onPointerEnter={handleEnter}
       onPointerMove={handleMove}
       onPointerLeave={handleLeave}
-      className={`relative h-full w-full overflow-hidden ${className}`}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`relative h-full w-full overflow-hidden select-none ${className}`}
     >
       {/* Layer 1: Clean moody editorial rest state (zero grain/wavy noise) */}
       <img
