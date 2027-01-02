@@ -117,7 +117,7 @@ service cloud.firestore {
         && request.auth.token.email is string
         && request.auth.token.email.lower() in [
           'subhajitmandal497@gmail.com', // Admin 1 (Owner)
-          'admin2@gmail.com',            // Admin 2 (Placeholder — replace)
+          'vyshual.service@gmail.com',   // Admin 2
           'admin3@gmail.com',            // Admin 3 (Placeholder — replace)
           'admin4@gmail.com',            // Admin 4 (Placeholder — replace)
           'admin5@gmail.com'             // Admin 5 (Placeholder — replace)
